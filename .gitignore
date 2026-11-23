@@ -1,0 +1,20 @@
+# .NET build output
+bin/
+obj/
+*.user
+*.suo
+
+# IDEs
+.vs/
+.vscode/
+.idea/
+
+# Test results
+TestResults/
+
+# OS
+Thumbs.db
+.DS_Store
+
+# esptool is fetched at build time, never committed
+third_party/esptool/
