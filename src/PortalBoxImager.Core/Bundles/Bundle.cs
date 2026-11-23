@@ -2,20 +2,6 @@ using System.Text.Json;
 
 namespace PortalBoxImager.Core.Bundles;
 
-/// <summary>One file in a bundle: device path, byte size and git blob SHA.</summary>
-public sealed record BundleFile(string Path, int Size, string Sha);
-
-/// <summary>A bundle that is damaged, or written in a format this build does not know.</summary>
-public sealed class BundleException(string detail, Exception? inner = null)
-    : ImagerException(
-        "The downloaded app bundle is damaged or from a newer tool.",
-        "Try again; if it keeps failing, update Portal Box Imager.",
-        inner)
-{
-    /// <summary>What exactly was wrong, for the log.</summary>
-    public string Detail { get; } = detail;
-}
-
 /// <summary>
 /// A release's <c>portalbox.bundle</c>: one JSON header line, then each file's bytes back to back
 /// in header order. Read the way the firmware's <c>read_bundle</c> reads it; anything that does
