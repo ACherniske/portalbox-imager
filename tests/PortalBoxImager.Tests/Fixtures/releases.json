@@ -9,8 +9,8 @@
     "created_at": "2026-11-24T10:00:00Z",
     "published_at": null,
     "assets": [
-      { "id": 900000022, "name": "portalbox-firmware-esp32s3.bin", "content_type": "application/octet-stream", "size": 1786592 },
-      { "id": 900000021, "name": "portalbox.bundle", "content_type": "application/octet-stream", "size": 88352 }
+      { "id": 900000022, "name": "portalbox-firmware-esp32s3.bin", "content_type": "application/octet-stream", "size": 1786592, "digest": null },
+      { "id": 900000021, "name": "portalbox.bundle", "content_type": "application/octet-stream", "size": 88352, "digest": null }
     ]
   },
   {
@@ -23,8 +23,8 @@
     "created_at": "2026-11-24T09:00:00Z",
     "published_at": "2026-11-24T09:05:00Z",
     "assets": [
-      { "id": 900000012, "name": "portalbox-firmware-esp32s3.bin", "content_type": "application/octet-stream", "size": 1786592 },
-      { "id": 900000011, "name": "portalbox.bundle", "content_type": "application/octet-stream", "size": 88352 }
+      { "id": 900000012, "name": "portalbox-firmware-esp32s3.bin", "content_type": "application/octet-stream", "size": 1786592, "digest": null },
+      { "id": 900000011, "name": "portalbox.bundle", "content_type": "application/octet-stream", "size": 88352, "digest": null }
     ]
   },
   {
@@ -37,8 +37,8 @@
     "created_at": "2026-11-23T01:10:02Z",
     "published_at": "2026-11-23T01:14:21Z",
     "assets": [
-      { "id": 781056226, "name": "portalbox-firmware-esp32s3.bin", "content_type": "application/octet-stream", "size": 1786592 },
-      { "id": 781056225, "name": "portalbox.bundle", "content_type": "application/octet-stream", "size": 88352 }
+      { "id": 781056226, "name": "portalbox-firmware-esp32s3.bin", "content_type": "application/octet-stream", "size": 1786592, "digest": "sha256:4a8f3d1dec6a31612746b1d26405f16f6483c312da67b3959d137218a44edbd7" },
+      { "id": 781056225, "name": "portalbox.bundle", "content_type": "application/octet-stream", "size": 88352, "digest": "sha256:9f32d463650e4c8674eb38aa26917f16bf7c100c79ba3ac9544f20110baaf124" }
     ]
   },
   {
@@ -51,7 +51,7 @@
     "created_at": "2026-11-22T22:15:10Z",
     "published_at": "2026-11-22T22:18:44Z",
     "assets": [
-      { "id": 780643318, "name": "portalbox.bundle", "content_type": "application/octet-stream", "size": 88217 }
+      { "id": 780643318, "name": "portalbox.bundle", "content_type": "application/octet-stream", "size": 88217, "digest": null }
     ]
   },
   {

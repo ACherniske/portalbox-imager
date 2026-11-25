@@ -207,6 +207,59 @@ public sealed class ReleaseCatalogTests : IDisposable
         Assert.Empty(cache.Tags(Repo));
     }
 
+    public static TheoryData<string, string> Mismatches => new()
+    {
+        { "firmware size", ReleaseAssets.Firmware },
+        { "firmware digest", ReleaseAssets.Firmware },
+        { "bundle size", ReleaseAssets.Bundle },
+        { "bundle digest", ReleaseAssets.Bundle },
+    };
+
+    [Theory]
+    [MemberData(nameof(Mismatches))]
+    public async Task Get_DownloadNotAsPublished_RefusedAndNotCached(string what, string file)
+    {
+        var fw = github.Firmware;
+        var bundle = github.Bundle;
+        var zeros = "sha256:" + new string('0', 64);
+        github.ReleasesJson = FakeGitHub.List(FakeGitHub.Release(
+            "v0.2.0", "2026-11-23T01:14:21Z",
+            firmwareSize: what == "firmware size" ? fw.Length - 1 : fw.Length,
+            firmwareDigest: what == "firmware digest" ? zeros : FakeGitHub.Digest(fw),
+            bundleSize: what == "bundle size" ? bundle.Length + 1 : bundle.Length,
+            bundleDigest: what == "bundle digest" ? zeros : FakeGitHub.Digest(bundle)));
+
+        var e = await Assert.ThrowsAsync<GitHubException>(() => catalog.GetAsync(Repo, "v0.2.0", null, null, Ct));
+
+        Assert.Equal(GitHubFailure.Other, e.Kind);
+        Assert.Equal($"The download of {file} for v0.2.0 did not match what GitHub published.", e.Message);
+        Assert.Equal("Try again; if it keeps failing, check the network connection.", e.NextAction);
+        Assert.Null(cache.TryGet(Repo, "v0.2.0"));
+    }
+
+    [Fact]
+    public async Task Get_NoDigestPublished_SizeAloneAccepted()
+    {
+        github.ReleasesJson = FakeGitHub.List(FakeGitHub.Release(
+            "v0.2.0", "2026-11-23T01:14:21Z", firmwareDigest: null, bundleDigest: null));
+
+        var files = await catalog.GetAsync(Repo, "v0.2.0", null, null, Ct);
+
+        Assert.Equal(github.Firmware, files.Firmware);
+    }
+
+    [Fact]
+    public async Task Get_UppercaseDigest_Accepted()
+    {
+        github.ReleasesJson = FakeGitHub.List(FakeGitHub.Release(
+            "v0.2.0", "2026-11-23T01:14:21Z",
+            firmwareDigest: FakeGitHub.Digest(github.Firmware).ToUpperInvariant().Replace("SHA256:", "sha256:")));
+
+        await catalog.GetAsync(Repo, "v0.2.0", null, null, Ct);
+
+        Assert.NotNull(cache.TryGet(Repo, "v0.2.0"));
+    }
+
     [Fact]
     public async Task Get_BadBundle_NotCached()
     {

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using PortalBoxImager.Core.Bundles;
 
 namespace PortalBoxImager.Core.Releases;
@@ -63,9 +64,11 @@ public sealed class ReleaseCatalog(GitHubClient gh, ReleaseCache cache)
             ?? throw GitHubException.ReleaseMissing(repo, tag);
 
         var firmware = await gh.DownloadAssetAsync(
-            repo, release.FirmwareAssetId, token, Scaled(progress, 0, FirmwareShare), ct).ConfigureAwait(false);
+            repo, release.Firmware.Id, token, Scaled(progress, 0, FirmwareShare), ct).ConfigureAwait(false);
+        CheckAsPublished(firmware, release.Firmware, ReleaseAssets.Firmware, tag);
         var bundleBytes = await gh.DownloadAssetAsync(
-            repo, release.BundleAssetId, token, Scaled(progress, FirmwareShare, BundleShare), ct).ConfigureAwait(false);
+            repo, release.Bundle.Id, token, Scaled(progress, FirmwareShare, BundleShare), ct).ConfigureAwait(false);
+        CheckAsPublished(bundleBytes, release.Bundle, ReleaseAssets.Bundle, tag);
         var bundle = Bundle.Read(bundleBytes);
         var pins = await gh.GetFileAsync(repo, ReleaseAssets.PinsPath, tag, token, ct).ConfigureAwait(false);
         var settings = await gh.GetFileAsync(repo, ReleaseAssets.SettingsPath, tag, token, ct).ConfigureAwait(false);
@@ -82,6 +85,16 @@ public sealed class ReleaseCatalog(GitHubClient gh, ReleaseCache cache)
         }
         progress?.Report(1.0);
         return files;
+    }
+
+    // A cut-short or altered download must never be cached and flashed: check the size GitHub
+    // published, and its SHA-256 when GitHub gives one.
+    private static void CheckAsPublished(byte[] bytes, ReleaseAsset published, string file, string tag)
+    {
+        if (bytes.Length != published.Size
+            || (published.Sha256 is { } sha
+                && !string.Equals(Convert.ToHexStringLower(SHA256.HashData(bytes)), sha, StringComparison.Ordinal)))
+            throw GitHubException.NotAsPublished(file, tag);
     }
 
     private static IProgress<double>? Scaled(IProgress<double>? progress, double start, double share) =>

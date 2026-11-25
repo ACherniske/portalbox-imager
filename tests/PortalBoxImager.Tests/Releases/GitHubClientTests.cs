@@ -35,8 +35,37 @@ public sealed class GitHubClientTests
 
         var only = Assert.Single(releases);
         Assert.Equal(
-            new ReleaseInfo("v0.2.0", DateTimeOffset.Parse("2026-11-23T01:14:21Z", CultureInfo.InvariantCulture), 781056226, 781056225),
+            new ReleaseInfo(
+                "v0.2.0",
+                DateTimeOffset.Parse("2026-11-23T01:14:21Z", CultureInfo.InvariantCulture),
+                new ReleaseAsset(781056226, 1786592, "4a8f3d1dec6a31612746b1d26405f16f6483c312da67b3959d137218a44edbd7"),
+                new ReleaseAsset(781056225, 88352, "9f32d463650e4c8674eb38aa26917f16bf7c100c79ba3ac9544f20110baaf124")),
             only);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("md5:0123", null)]
+    [InlineData("sha256:ABCDEF", "abcdef")]
+    public async Task List_DigestOnlyWhenSha256(string? digest, string? expected)
+    {
+        var (client, _) = Listing(FakeGitHub.List(
+            FakeGitHub.Release("v9", "2026-11-24T00:00:00Z", firmwareSize: 5, bundleSize: 6, firmwareDigest: digest, bundleDigest: digest)));
+
+        var only = Assert.Single(await client.ListReleasesAsync(Repo, null, Ct));
+
+        Assert.Equal(new ReleaseAsset(FakeGitHub.FirmwareId, 5, expected), only.Firmware);
+        Assert.Equal(new ReleaseAsset(FakeGitHub.BundleId, 6, expected), only.Bundle);
+    }
+
+    [Fact]
+    public async Task List_DigestFieldAbsentOrNotText_IsNull()
+    {
+        var (client, _) = Listing("""[{"tag_name":"v9","draft":false,"prerelease":false,"published_at":"2026-11-24T00:00:00Z","assets":[{"id":1,"name":"portalbox-firmware-esp32s3.bin","size":3},{"id":2,"name":"portalbox.bundle","size":4,"digest":5}]}]""");
+
+        var only = Assert.Single(await client.ListReleasesAsync(Repo, null, Ct));
+
+        Assert.Equal((new ReleaseAsset(1, 3, null), new ReleaseAsset(2, 4, null)), (only.Firmware, only.Bundle));
     }
 
     [Fact]
@@ -73,7 +102,7 @@ public sealed class GitHubClientTests
             FakeGitHub.Release("v9", "2026-11-24T00:00:00Z", firmwareId: 11, bundleId: 22)));
 
         var only = Assert.Single(await client.ListReleasesAsync(Repo, null, Ct));
-        Assert.Equal((11L, 22L), (only.FirmwareAssetId, only.BundleAssetId));
+        Assert.Equal((11L, 22L), (only.Firmware.Id, only.Bundle.Id));
     }
 
     [Fact]

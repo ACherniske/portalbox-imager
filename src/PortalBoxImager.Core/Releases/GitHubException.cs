@@ -53,6 +53,11 @@ public sealed class GitHubException(
         "Try again in a few minutes.",
         inner: inner);
 
+    internal static GitHubException NotAsPublished(string file, string tag) => new(
+        GitHubFailure.Other,
+        $"The download of {file} for {tag} did not match what GitHub published.",
+        "Try again; if it keeps failing, check the network connection.");
+
     internal static GitHubException Status(int code) => new(
         GitHubFailure.Other,
         $"GitHub answered with an error (HTTP {code}).",

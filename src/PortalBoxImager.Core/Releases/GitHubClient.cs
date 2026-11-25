@@ -134,14 +134,14 @@ public sealed class GitHubClient(HttpClient http)
             {
                 if (r.GetProperty("draft").GetBoolean() || r.GetProperty("prerelease").GetBoolean())
                     continue;
-                long? firmware = null, bundle = null;
+                ReleaseAsset? firmware = null, bundle = null;
                 foreach (var asset in r.GetProperty("assets").EnumerateArray())
                 {
                     var name = asset.GetProperty("name").GetString();
                     if (name == ReleaseAssets.Firmware)
-                        firmware = asset.GetProperty("id").GetInt64();
+                        firmware = Asset(asset);
                     else if (name == ReleaseAssets.Bundle)
-                        bundle = asset.GetProperty("id").GetInt64();
+                        bundle = Asset(asset);
                 }
                 var tag = r.GetProperty("tag_name").GetString()
                     ?? throw new InvalidOperationException("tag_name is null");
@@ -151,8 +151,8 @@ public sealed class GitHubClient(HttpClient http)
                 releases.Add(new ReleaseInfo(
                     tag,
                     DateTimeOffset.Parse(published.GetString()!, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal),
-                    firmware.Value,
-                    bundle.Value));
+                    firmware,
+                    bundle));
             }
             return [.. releases.OrderByDescending(r => r.Published)];
         }
@@ -161,5 +161,16 @@ public sealed class GitHubClient(HttpClient http)
         {
             throw GitHubException.Unreadable(e);
         }
+    }
+
+    // GitHub gives "digest": "sha256:<hex>" on newer assets, null or absent on older ones.
+    private static ReleaseAsset Asset(JsonElement asset)
+    {
+        const string prefix = "sha256:";
+        var digest = asset.TryGetProperty("digest", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null;
+        var sha256 = digest is not null && digest.StartsWith(prefix, StringComparison.Ordinal)
+            ? digest[prefix.Length..].ToLowerInvariant()
+            : null;
+        return new ReleaseAsset(asset.GetProperty("id").GetInt64(), asset.GetProperty("size").GetInt64(), sha256);
     }
 }
