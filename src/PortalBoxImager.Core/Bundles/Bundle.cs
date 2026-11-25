@@ -75,7 +75,10 @@ public sealed class Bundle
                     || !entry[1].TryGetInt32(out var size) || size < 0
                     || entry[2].ValueKind != JsonValueKind.String)
                     throw new BundleException("bad files entry " + entry.GetRawText());
-                files.Add(new BundleFile(entry[0].GetString()!, size, entry[2].GetString()!));
+                var path = entry[0].GetString()!;
+                if (!IsAppPath(path))
+                    throw new BundleException("unsafe path " + entry[0].GetRawText());
+                files.Add(new BundleFile(path, size, entry[2].GetString()!));
             }
         }
         catch (JsonException e)
@@ -104,6 +107,19 @@ public sealed class Bundle
             throw new BundleException($"bundle has {body.Length - at} extra bytes");
 
         return new Bundle(data, format, mpy, version, files, content);
+    }
+
+    /// <summary>
+    /// A relative device path the app may own: '/'-separated parts, none empty, "." or "..", no
+    /// backslash, and nothing the box keeps for itself (<c>config/</c>, <c>ca-cert.pem</c>), so a
+    /// bundle can never overwrite site settings or point outside the app.
+    /// </summary>
+    static bool IsAppPath(string path)
+    {
+        if (path.Contains('\\') || path is "ca-cert.pem")
+            return false;
+        var parts = path.Split('/');
+        return parts[0] != "config" && parts.All(p => p is not ("" or "." or ".."));
     }
 
     static int Int(JsonElement obj, string name) =>

@@ -103,6 +103,41 @@ public class BundleTests
         Assert.Throws<BundleException>(() => Bundle.Read(Encoding.UTF8.GetBytes(header + "\nxx")));
     }
 
+    private static byte[] OneFile(string path)
+    {
+        var sha = GitBlob.Sha("x"u8);
+        var header = $"{{\"format\":1,\"mpy\":\"6.3\",\"version\":\"v1\",\"files\":[[{System.Text.Json.JsonSerializer.Serialize(path)},1,\"{sha}\"]]}}";
+        return Encoding.UTF8.GetBytes(header + "\nx");
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("/core/x.mpy")]
+    [InlineData("core//x.mpy")]
+    [InlineData("core/x.mpy/")]
+    [InlineData("../boot.py")]
+    [InlineData("core/../../x.py")]
+    [InlineData("./main.py")]
+    [InlineData("core\\x.mpy")]
+    [InlineData("config/settings.py")]
+    [InlineData("config")]
+    [InlineData("ca-cert.pem")]
+    public void Read_UnsafePath_Refused(string path)
+    {
+        var e = Assert.Throws<BundleException>(() => Bundle.Read(OneFile(path)));
+        Assert.Contains("path", e.Detail);
+    }
+
+    [Theory]
+    [InlineData("main.py")]
+    [InlineData("core/x.mpy")]
+    [InlineData("configs/x.py")]
+    [InlineData("lib/config/x.py")]
+    [InlineData(".hidden")]
+    [InlineData("a..b.py")]
+    public void Read_OrdinaryPath_Accepted(string path) =>
+        Assert.Equal(path, Bundle.Read(OneFile(path)).Files.Single().Path);
+
     [Fact]
     public void BundleException_IsImagerException_WithNextAction()
     {
