@@ -93,12 +93,14 @@ public sealed class SerialPortLink(SerialPort port) : ISerialLink
     /// <summary>
     /// What a failed <see cref="SerialPort.Open"/> means to staff: access denied is another program
     /// holding the port; file or path not found (by HRESULT, so any Windows language; FileNotFoundException carries it too) is a box that is
-    /// no longer plugged in. Anything else is not mapped (null).
+    /// no longer plugged in; any other I/O error is a USB bridge in a bad state, which a replug
+    /// fixes. Anything else is not mapped (null).
     /// </summary>
     public static ImagerException? MapOpenError(Exception e, string port) => e switch
     {
         UnauthorizedAccessException => new PortBusyException(port, e),
         IOException { HResult: FileNotFound or PathNotFound } => new BoxDisconnectedException(e),
+        IOException => new PortOpenFailedException(port, e),
         _ => null,
     };
 

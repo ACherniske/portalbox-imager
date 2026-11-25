@@ -42,9 +42,19 @@ public class SerialPortLinkTests
     public void MapOpenError_FileNotFoundException_IsDisconnected() =>
         Assert.IsType<BoxDisconnectedException>(SerialPortLink.MapOpenError(new FileNotFoundException(), "COM16"));
 
-    [Fact]
-    public void MapOpenError_OtherIOError_NotMapped() =>
-        Assert.Null(SerialPortLink.MapOpenError(new IOException("A device attached to the system is not functioning.", GenFailure), "COM16"));
+    [Theory]
+    [InlineData(GenFailure)]                       // "A device attached to the system is not functioning."
+    [InlineData(unchecked((int)0x80070079))]       // semaphore timeout
+    public void MapOpenError_OtherIOError_AsksForAReplug(int hresult)
+    {
+        var cause = new IOException("driver said no", hresult);
+
+        var e = Assert.IsType<PortOpenFailedException>(SerialPortLink.MapOpenError(cause, "COM16"));
+
+        Assert.Equal("Windows could not open COM16.", e.Message);
+        Assert.Equal("Unplug the box, plug it back in, then press Try again.", e.NextAction);
+        Assert.Same(cause, e.InnerException);
+    }
 
     [Fact]
     public void MapOpenError_OtherException_NotMapped() =>
