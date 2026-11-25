@@ -23,10 +23,11 @@ public sealed class InstallFirmwareStep(bool checkBox = false) : IRunStep
         await ctx.Session.CloseAsync();
         var port = ctx.Session.Find().PortName;
 
-        // esptool reads the image from a file; it lives only as long as the flash.
+        // esptool reads the image from a file; it lives only as long as the flash. One fixed name, so
+        // a file left by a crash is overwritten by the next run instead of piling up.
         var dir = Path.Combine(ctx.Services.Paths.Local, "runs");
         Directory.CreateDirectory(dir);
-        var file = Path.Combine(dir, $"firmware-{Guid.NewGuid():N}.bin");
+        var file = Path.Combine(dir, "firmware.bin");
         try
         {
             await File.WriteAllBytesAsync(file, release.Firmware, ct);
@@ -34,7 +35,7 @@ public sealed class InstallFirmwareStep(bool checkBox = false) : IRunStep
         }
         finally
         {
-            File.Delete(file);
+            Delete(ctx, file);
         }
 
         ctx.Progress.Report(new StepProgress("Waiting for MicroPython to start", null));
@@ -53,6 +54,22 @@ public sealed class InstallFirmwareStep(bool checkBox = false) : IRunStep
                 await ctx.Session.CloseAsync();
                 await Task.Delay(BetweenTries, ctx.Services.Time, ct);
             }
+        }
+    }
+
+    /// <summary>
+    /// Best effort: esptool killed on cancel, or a virus scanner, can still hold the file, and that
+    /// must not turn the flash's own outcome into a failure.
+    /// </summary>
+    private static void Delete(RunContext ctx, string file)
+    {
+        try
+        {
+            File.Delete(file);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            ctx.Log.Write($"Could not delete the firmware file {file}: {e.Message}");
         }
     }
 

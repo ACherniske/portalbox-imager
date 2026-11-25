@@ -76,6 +76,9 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
 
     public int OpenLinks { get; private set; }
 
+    /// <summary>The managed thread each link was closed on.</summary>
+    public List<int> CloseThreads { get; } = [];
+
     public List<string> OpenedPorts { get; } = [];
 
     public List<TimeSpan> ResetTimes { get; } = [];
@@ -136,7 +139,10 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
     internal void LinkClosed()
     {
         lock (gate)
+        {
             OpenLinks--;
+            CloseThreads.Add(Environment.CurrentManagedThreadId);
+        }
     }
 
     internal void Reset()

@@ -1,5 +1,6 @@
 using PortalBoxImager.Core;
 using PortalBoxImager.Core.Runs;
+using PortalBoxImager.Core.Serial;
 using PortalBoxImager.Tests.Fakes;
 
 namespace PortalBoxImager.Tests.Runs;
@@ -136,6 +137,74 @@ public sealed class StepRunnerTests : IDisposable
 
         await new StepRunner([failing]).RunAsync(Ctx(), CancellationToken.None);
         Assert.Equal(0, h.Box.OpenLinks);
-        Assert.Equal(2, h.Box.Opens);
+
+        using var cts = new CancellationTokenSource();
+        var cancelled = new ScriptedStep("Opens then is cancelled", async (ctx, ct) =>
+        {
+            await ctx.Session.LinkAsync(ct);
+            await cts.CancelAsync();
+            ct.ThrowIfCancellationRequested();
+        });
+        await new StepRunner([cancelled]).RunAsync(Ctx(), cts.Token);
+        Assert.Equal(0, h.Box.OpenLinks);
+        Assert.Equal(3, h.Box.Opens);
+    }
+
+    [Fact]
+    public async Task Runner_FailureAfterCancel_CountsAsCancelled()
+    {
+        // Cancel can surface as whatever the interrupted call throws (a serial write aborted when its
+        // port closes): once staff pressed Cancel, the step is not a failure.
+        using var cts = new CancellationTokenSource();
+        var b = new ScriptedStep("B", async (_, _) =>
+        {
+            await cts.CancelAsync();
+            throw new BoxDisconnectedException(new IOException("port closed"));
+        });
+        var runner = new StepRunner([new ScriptedStep("A"), b]);
+
+        var outcome = await runner.RunAsync(Ctx(), cts.Token);
+
+        Assert.Equal(new RunOutcome(false, null, null), outcome);
+        Assert.Equal([StepStatus.Done, StepStatus.Pending], runner.Status);
+    }
+
+    [Fact]
+    public async Task Runner_ClosesTheBoxLink_OffTheCallersThread()
+    {
+        // M8: closing a port whose cable was pulled can block, so it must not run on the UI thread.
+        using var ui = new SingleThreadContext();
+        var runner = new StepRunner([new ScriptedStep("Opens", async (ctx, ct) => await ctx.Session.LinkAsync(ct))]);
+        var ctx = Ctx();
+
+        var outcome = await ui.Run(() => runner.RunAsync(ctx, CancellationToken.None));
+
+        Assert.True(outcome.Success, outcome.Error?.ToString());
+        var closed = Assert.Single(h.Box.CloseThreads);
+        Assert.NotEqual(ui.ThreadId, closed);
+    }
+
+    [Fact]
+    public async Task Runner_RunAgainWhileRunning_Throws()
+    {
+        // A double-clicked Try again must not start a second loop over the same box.
+        var release = new TaskCompletionSource();
+        var runner = new StepRunner([new ScriptedStep("Waits", (_, _) => release.Task)]);
+        var ctx = Ctx();
+
+        var first = runner.RunAsync(ctx, CancellationToken.None);
+        try
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(
+                () => runner.RunAsync(ctx, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        }
+        finally
+        {
+            release.SetResult();
+        }
+
+
+        Assert.True((await first).Success);
+        Assert.True((await runner.RunAsync(ctx, CancellationToken.None)).Success);
     }
 }

@@ -11,7 +11,8 @@ namespace PortalBoxImager.Core.Runs;
 /// <summary>
 /// Writes the box's settings. <paramref name="hardware"/>: <c>/config/pins.py</c> and
 /// <c>/config/settings.py</c>, the release's text with the hardware profile's overrides; without it
-/// only those missing on the box. <paramref name="site"/>: the enterprise CA certificate, the server
+/// only those missing on the box. <paramref name="site"/>: the enterprise CA certificate (an earlier
+/// site's is removed when this one has none), the server
 /// URL, and the update and WiFi settings through the firmware's own code. Then the files written
 /// are read back and checked, dev mode is set as the run ends it, and the MAC is read.
 /// </summary>
@@ -58,6 +59,14 @@ public sealed partial class WriteSettingsStep(bool site, bool hardware) : IRunSt
         await BoxCalls.WriteFilesAsync(repl, ctx, files, "Writing settings", ct);
         if (site)
         {
+            // The firmware loads whatever /ca-cert.pem holds: an earlier site's certificate would
+            // make the box check this network's server against it.
+            if (box.Has("ca-cert.pem") && !files.Exists(f => f.Path == "ca-cert.pem"))
+            {
+                await BoxCalls.ExecAsync(repl, BoxScripts.Remove("ca-cert.pem"), ct);
+                ctx.Log.Write("Removed the earlier site's CA certificate.");
+            }
+
             await BoxCalls.ExecAsync(repl, BoxScripts.WriteOta(o.Site.Ota), ct);
             await BoxCalls.ExecAsync(repl, BoxScripts.WriteWifi(o.Site.Wifi), ct);
         }

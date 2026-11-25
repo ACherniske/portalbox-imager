@@ -309,6 +309,54 @@ public sealed class NewBoxPlanTests : IDisposable
         Assert.False(h.Box.AtRepl, "the box is left stopped at the REPL instead of running its app");
     }
 
+    [Fact]
+    public async Task CheckStartup_ReportWithoutABootLine_CountsAsOneStart()
+    {
+        // A garbled or missed [BOOT] line is not an update restart: the box runs what was loaded.
+        h.Box.BootsPerStart = 0;
+
+        var outcome = await RunNewBox(RunHarness.Options());
+
+        Assert.True(outcome.Success, outcome.Error?.ToString());
+        Assert.Equal(0, ctx!.Startup!.Boots);
+        Assert.Equal("v0.2.0", ctx.FinalVersion);
+        Assert.DoesNotContain("_walk('/', _out)", h.Box.Commands[^1]);
+    }
+
+    [Fact]
+    public async Task InstallFirmware_HandsEsptoolOneFixedFile_ThenDeletesIt()
+    {
+        var file = Path.Combine(h.Paths.Local, "runs", "firmware.bin");
+        byte[]? flashed = null;
+        h.Flasher.AfterWrite = () => flashed = File.ReadAllBytes(file);
+
+        var outcome = await RunNewBox(RunHarness.Options());
+
+        Assert.True(outcome.Success, outcome.Error?.ToString());
+        Assert.Equal(h.GitHub.Firmware, flashed);
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(file)!));
+    }
+
+    [Fact]
+    public async Task InstallFirmware_FileStillInUse_IsLoggedNotAFailure()
+    {
+        // esptool killed on cancel, or a virus scanner, can still hold the file: the flash result counts.
+        var file = Path.Combine(h.Paths.Local, "runs", "firmware.bin");
+        FileStream? held = null;
+        h.Flasher.AfterWrite = () => held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read);
+        try
+        {
+            var outcome = await RunNewBox(RunHarness.Options());
+
+            Assert.True(outcome.Success, outcome.Error?.ToString());
+            Assert.Contains("Could not delete the firmware file", h.LogFile());
+        }
+        finally
+        {
+            held?.Dispose();
+        }
+    }
+
     [Theory]
     [InlineData(2, true)]
     [InlineData(3, false)]

@@ -1,8 +1,10 @@
 using System.Text.RegularExpressions;
 using PortalBoxImager.Core;
+using PortalBoxImager.Core.Box;
 using PortalBoxImager.Core.Bundles;
 using PortalBoxImager.Core.Profiles;
 using PortalBoxImager.Core.Runs;
+using PortalBoxImager.Core.Serial;
 using PortalBoxImager.Core.Settings;
 using PortalBoxImager.Tests.Profiles;
 
@@ -199,6 +201,84 @@ public sealed class UpdatePlanTests : IDisposable
         Assert.Equal(1, h.Flasher.Writes);
         Assert.Equal(h.GitHub.Firmware, h.Flasher.Firmware);
         AssertAppOnBox();
+    }
+
+    [Fact]
+    public async Task Update_MpyMismatch_ReinstallWithoutLoadApp_AsksForLoadApp()
+    {
+        // The new MicroPython cannot import the app files built for the old one: reinstalling without
+        // loading the app would leave a box out of service.
+        h.Box.MpyRaw = OldMpyRaw;
+        h.Box.MpyRawAfterFlash = 11014;
+
+        var outcome = await RunUpdate(RunHarness.UpdateOptions(reinstall: true));
+
+        Assert.Equal(ReachBox, outcome.FailedStep);
+        Assert.Equal("The app on this box will not run on the new firmware.", outcome.Error!.Message);
+        Assert.Equal("Tick Load the app too, then press Try again.", outcome.Error.NextAction);
+        Assert.Equal(0, h.Flasher.Writes);
+        Assert.Equal(0, FileWrites());
+    }
+
+    [Fact]
+    public async Task Update_MpyMismatch_NothingTicked_AsksForBothTicks()
+    {
+        h.Box.MpyRaw = OldMpyRaw;
+
+        var outcome = await RunUpdate(RunHarness.UpdateOptions());
+
+        Assert.Equal(ReachBox, outcome.FailedStep);
+        Assert.Equal("This box's firmware is too old for v0.2.0.", outcome.Error!.Message);
+        Assert.Equal("Tick Reinstall the firmware and Load the app, then press Try again.", outcome.Error.NextAction);
+    }
+
+    [Theory]
+    [InlineData(false, false, false, 240)] // site kept: the box's own update settings may be on
+    [InlineData(false, true, false, 240)]
+    [InlineData(false, false, true, 90)]   // kept in dev mode: no update check
+    [InlineData(true, false, false, 90)]   // site replaced: the chosen site says updates off
+    [InlineData(true, true, false, 240)]
+    public async Task Update_CheckStartupWait_FollowsTheBoxsUpdateSettings(
+        bool replaceSite, bool siteUpdatesOn, bool devMode, int seconds)
+    {
+        h.Box.StartupText = null;
+        var site = Samples.Personal with { Ota = Samples.Personal.Ota with { Enabled = siteUpdatesOn } };
+
+        var outcome = await RunUpdate(RunHarness.UpdateOptions(loadApp: true, replaceSite: replaceSite, site: site, devMode: devMode));
+
+        Assert.Equal(4, outcome.FailedStep);
+        Assert.IsType<NoStartupReportException>(outcome.Error);
+        var waited = h.Time.Elapsed - h.Box.ResetTimes[^1];
+        Assert.InRange(waited, TimeSpan.FromSeconds(seconds), TimeSpan.FromSeconds(seconds + 1));
+    }
+
+    [Theory]
+    [InlineData(true)]  // enterprise WiFi without a certificate
+    [InlineData(false)] // personal WiFi never uses one
+    public async Task Update_ReplaceSite_WithoutCaCert_RemovesTheOldOne(bool enterprise)
+    {
+        // The firmware loads whatever /ca-cert.pem holds: the old site's certificate would make the
+        // box check the new network's server against it and fail to join.
+        var site = enterprise ? Samples.Enterprise with { Wifi = Samples.Enterprise.Wifi with { CaCertPem = null } } : Samples.Personal;
+
+        var outcome = await RunUpdate(RunHarness.UpdateOptions(replaceSite: true, site: site));
+
+        Assert.True(outcome.Success, outcome.Error?.ToString());
+        Assert.False(h.Box.Has("ca-cert.pem"));
+    }
+
+    [Fact]
+    public async Task Update_ReplaceSite_Enterprise_KeepsThePasswordOutOfTheLog()
+    {
+        // Spec §Logs: the WiFi password is a secret; the username and identity are not.
+        var outcome = await RunUpdate(RunHarness.UpdateOptions(replaceSite: true, site: Samples.Enterprise));
+
+        Assert.True(outcome.Success, outcome.Error?.ToString());
+        Assert.Equal(Samples.Enterprise.Wifi.CaCertPem, h.Box.Text("ca-cert.pem"));
+        var log = h.LogFile();
+        Assert.DoesNotContain(Samples.Enterprise.Wifi.Password, log);
+        Assert.DoesNotContain(PyLiteral.Str(Samples.Enterprise.Wifi.Password), log);
+        Assert.Contains("\"jdoe\", \"***\"", log);
     }
 
     [Fact]

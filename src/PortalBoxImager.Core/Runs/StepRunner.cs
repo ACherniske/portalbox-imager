@@ -9,6 +9,7 @@ namespace PortalBoxImager.Core.Runs;
 public sealed class StepRunner
 {
     private readonly StepStatus[] status;
+    private bool running;
 
     public StepRunner(IReadOnlyList<IRunStep> steps)
     {
@@ -27,10 +28,15 @@ public sealed class StepRunner
     /// Runs from the first step not yet done, so calling it again after a failure is Try again.
     /// A failure stops the run at that step; any exception that is not an
     /// <see cref="ImagerException"/> becomes "Something unexpected went wrong." Cancelling is not a
-    /// failure: the step goes back to Pending. However the run ends, the box's port is closed.
+    /// failure, whatever the interrupted call throws: the step goes back to Pending. However the run
+    /// ends, the box's port is closed (on the thread pool: closing a pulled cable's port can block).
+    /// Calling it while a run is still going throws <see cref="InvalidOperationException"/>.
     /// </summary>
     public async Task<RunOutcome> RunAsync(RunContext ctx, CancellationToken ct)
     {
+        if (running)
+            throw new InvalidOperationException("The run is already going.");
+        running = true;
         try
         {
             for (var i = FirstNotDone(); i < status.Length; i++)
@@ -42,7 +48,7 @@ public sealed class StepRunner
                 {
                     await Task.Run(() => step.RunAsync(ctx, ct), ct);
                 }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                catch (Exception) when (ct.IsCancellationRequested)
                 {
                     ctx.Log.Write($"--- {step.Title}: cancelled");
                     Set(i, StepStatus.Pending);
@@ -64,7 +70,8 @@ public sealed class StepRunner
         }
         finally
         {
-            await ctx.Session.CloseAsync();
+            await Task.Run(() => ctx.Session.CloseAsync().AsTask());
+            running = false;
         }
     }
 
