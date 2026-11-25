@@ -16,6 +16,51 @@ public class ProcessRunnerTests
     }
 
     [Fact]
+    public async Task RunAsync_LineHandlerThrows_KeepsDrainingThenRethrows()
+    {
+        // 20,000 lines overflow the pipe: if reading stopped at the failure, cmd would block for ever.
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var failure = new IOException("disk full");
+        var calls = 0;
+
+        var e = await Assert.ThrowsAsync<IOException>(() => new ProcessRunner().RunAsync(
+            Cmd, ["/c", "for /l %i in (1,1,20000) do @echo line %i"], _ =>
+            {
+                calls++;
+                throw failure;
+            }, cts.Token));
+
+        Assert.Same(failure, e);
+        Assert.Equal(1, calls);
+        Assert.False(cts.IsCancellationRequested);
+    }
+
+    [Fact]
+    public async Task RunAsync_Cancel_ReturnsWhileAChildStillHoldsTheOutput()
+    {
+        // cmd exits at once; ping keeps the inherited pipe open for about 7 s.
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(700));
+        var clock = Stopwatch.StartNew();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new ProcessRunner().RunAsync(
+            Cmd, ["/c", "start /b ping -n 8 127.0.0.1"], _ => { }, cts.Token));
+
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(4), $"took {clock.Elapsed}");
+    }
+
+    [Fact]
+    public async Task RunAsync_PythonOutputIsUtf8()
+    {
+        // Python on Windows writes redirected output in the ANSI code page unless told otherwise;
+        // -X utf8=0 turns off UTF-8 mode (default from Python 3.15) to show the real esptool case.
+        Box.Python.SkipIfMissing();
+
+        var (_, lines) = await Run("py", "-3", "-P", "-s", "-X", "utf8=0", "-c", "print('caf\\u00e9')");
+
+        Assert.Equal(["café"], lines);
+    }
+
+    [Fact]
     public async Task RunAsync_ReturnsExitCodeAndLinesFromBothStreams()
     {
         var (exit, lines) = await Run(Cmd, "/c", "echo one& (echo two)1>&2& exit /b 3");

@@ -1,11 +1,15 @@
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Runtime.ExceptionServices;
 using System.Text;
 
 namespace PortalBoxImager.Core.Flashing;
 
 /// <summary>
 /// <see cref="IProcessRunner"/> over <see cref="Process"/>, with no window. Reads stdout and stderr
-/// as raw text so <c>\r</c>-only progress updates arrive as their own lines.
+/// as raw text so <c>\r</c>-only progress updates arrive as their own lines. If the line handler
+/// throws, output is still drained (so the program never blocks on a full pipe) but no further lines
+/// are passed on; the handler's exception is rethrown once the program has finished.
 /// </summary>
 public sealed class ProcessRunner : IProcessRunner
 {
@@ -27,41 +31,63 @@ public sealed class ProcessRunner : IProcessRunner
         };
         foreach (var arg in args)
             start.ArgumentList.Add(arg);
-        // esptool is Python: without this it holds redirected output back in blocks.
+        // esptool is Python: without these it holds redirected output back in blocks, and writes it
+        // in the ANSI code page (localized Windows error text would arrive garbled).
         start.Environment["PYTHONUNBUFFERED"] = "1";
+        start.Environment["PYTHONIOENCODING"] = "utf-8";
 
         using var process = Process.Start(start)
             ?? throw new InvalidOperationException($"{exe} did not start.");
 
         var gate = new object();
+        Exception? handlerFailed = null;
         void Emit(string line)
         {
             lock (gate)
-                onLine(line);
+            {
+                if (handlerFailed is not null)
+                    return;
+                try
+                {
+                    onLine(line);
+                }
+                catch (Exception e)
+                {
+                    handlerFailed = e;
+                }
+            }
         }
 
         var pumps = Task.WhenAll(Pump(process.StandardOutput, Emit), Pump(process.StandardError, Emit));
         try
         {
             await process.WaitForExitAsync(ct);
+            // A child that outlived the program may still hold the pipes; cancelling stops waiting for it.
+            await pumps.WaitAsync(ct);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            try
-            {
-                process.Kill(entireProcessTree: true);
-            }
-            catch (InvalidOperationException)
-            {
-                // It exited on its own just now.
-            }
-
+            KillTree(process);
             await Task.WhenAny(pumps, Task.Delay(DrainAfterKill, CancellationToken.None));
             throw;
         }
 
-        await pumps;
+        if (handlerFailed is not null)
+            ExceptionDispatchInfo.Throw(handlerFailed);
         return process.ExitCode;
+    }
+
+    private static void KillTree(Process process)
+    {
+        try
+        {
+            process.Kill(entireProcessTree: true);
+        }
+        catch (Exception e) when (e is InvalidOperationException or Win32Exception or AggregateException or NotSupportedException)
+        {
+            // It exited on its own just now, or Windows would not end part of the tree: either way the
+            // cancel stands, and it must not turn into a failure.
+        }
     }
 
     private static async Task Pump(StreamReader reader, Action<string> emit)
