@@ -1,0 +1,42 @@
+using PortalBoxImager.Core.Serial;
+
+namespace PortalBoxImager.Core.Runs;
+
+/// <summary>
+/// Restarts the box into its app and waits for its server startup report: 4 minutes when the box
+/// will check for updates first (updates on, not in dev mode), else 90 s. When an update restarted
+/// the box on the way, it is stopped once more to read the version it ended on, then restarted.
+/// Any report counts as done; the finish view shows what the server said.
+/// </summary>
+public sealed class CheckStartupStep : IRunStep
+{
+    private static readonly TimeSpan Plain = TimeSpan.FromSeconds(90);
+    private static readonly TimeSpan WithUpdateCheck = TimeSpan.FromMinutes(4);
+
+    public string Title => "Check startup";
+
+    public async Task RunAsync(RunContext ctx, CancellationToken ct)
+    {
+        var checksUpdates = ctx.Options.Site.Ota.Enabled && !ctx.KeepDevMode;
+        var link = await ctx.Session.RestartAsync(ct);
+        ctx.Progress.Report(new StepProgress(
+            checksUpdates ? "The box is checking for updates" : "Waiting for the box to start", null));
+
+        var report = await BootWatcher.WatchAsync(
+            link, checksUpdates ? WithUpdateCheck : Plain, line => ctx.Log.Write("box: " + line), ct, ctx.Services.Time);
+        ctx.Startup = report;
+        ctx.Log.Write($"Startup report \"{report.Text}\" after {report.Boots} start(s).");
+        if (report.Boots == 1)
+        {
+            ctx.FinalVersion = ctx.Options.Tag;
+            return;
+        }
+
+        ctx.Progress.Report(new StepProgress("Reading the version the box updated to", null));
+        var repl = await ctx.Session.ReplAsync(ct);
+        var box = await BoxCalls.ReadBoxAsync(repl, ct);
+        ctx.FinalVersion = box.Version;
+        ctx.Log.Write($"The box ended on {box.Version ?? "no recorded version"}.");
+        await ctx.Session.RestartAsync(ct);
+    }
+}

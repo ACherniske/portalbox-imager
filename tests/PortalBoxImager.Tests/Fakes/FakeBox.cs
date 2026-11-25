@@ -1,0 +1,425 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using PortalBoxImager.Core.Bundles;
+using PortalBoxImager.Core.Serial;
+
+namespace PortalBoxImager.Tests.Fakes;
+
+/// <summary>
+/// An in-memory Portal Box behind <see cref="ISerialLink"/>: MicroPython's friendly and raw REPL,
+/// a file table, and the <c>BoxScripts</c> commands (recognised by their shape, not run as Python).
+/// A reset boots it; reading while it boots replays the bootloader lines and the startup report,
+/// unless a Ctrl-C stops it first. Faults: a corrupted write, a pulled cable, a REPL that does not
+/// answer yet. Reads move <see cref="ManualTime"/> as <see cref="ScriptedSerialLink"/> does.
+/// </summary>
+public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
+{
+    public const string BootLine = "[BOOT] PortalBox bootloader starting...";
+    private const byte CtrlA = 0x01, CtrlB = 0x02, CtrlC = 0x03, CtrlD = 0x04;
+    private const string Probe = "print(\"REPL\" + \" OK\")";
+    private const string DefaultBootPy = "# This file is executed on every boot (including wake-boot from deepsleep)\n";
+
+    private readonly object gate = new();
+    private readonly StringBuilder pending = new();
+    private readonly List<byte> input = [];
+    private readonly Dictionary<string, List<byte>> parts = new(StringComparer.Ordinal);
+    private Mode mode = Mode.App;
+    private bool formatted = true;
+
+    private enum Mode { Booting, App, Friendly, Raw }
+
+    public ManualTime Time { get; } = time;
+
+    /// <summary>Device path (no leading <c>/</c>) → contents.</summary>
+    public Dictionary<string, byte[]> Files { get; } = new(StringComparer.Ordinal);
+
+    public HashSet<string> Dirs { get; } = new(StringComparer.Ordinal);
+
+    /// <summary><c>sys.implementation._mpy</c>: 6.3 on the bench board.</summary>
+    public int MpyRaw { get; set; } = 11014;
+
+    /// <summary>What <c>/ota/state.json</c> records, or null for none.</summary>
+    public string? Version { get; set; }
+
+    public string Mac { get; set; } = "001122334455";
+
+    /// <summary>The startup report's text, or null for a box that never reports.</summary>
+    public string? StartupText { get; set; } = "not registered";
+
+    /// <summary>Bootloader starts per boot: 2 is an OTA update that restarts the box once.</summary>
+    public int BootsPerStart { get; set; } = 1;
+
+    /// <summary>After a boot with more than one start, the version the update left behind.</summary>
+    public string? VersionAfterUpdate { get; set; }
+
+    /// <summary>The next completed write of this path ends with its first byte flipped.</summary>
+    public string? CorruptOnce { get; set; }
+
+    /// <summary>The write chunk with this number (counting from 1 over the box's life) pulls the cable instead.</summary>
+    public int? DisconnectOnChunk { get; set; }
+
+    /// <summary>How many more <c>REPL OK</c> probes go unanswered (a box still formatting its filesystem).</summary>
+    public int RefuseRepl { get; set; }
+
+    /// <summary>Set after a flash: the next boot formats the filesystem this many probes long.</summary>
+    public int RefuseReplAfterFlash { get; set; }
+
+    public int Chunks { get; private set; }
+
+    public int ClearStateCalls { get; private set; }
+
+    public int Opens { get; private set; }
+
+    public int OpenLinks { get; private set; }
+
+    public List<string> OpenedPorts { get; } = [];
+
+    public List<TimeSpan> ResetTimes { get; } = [];
+
+    /// <summary>Every command the box ran, in order.</summary>
+    public List<string> Commands { get; } = [];
+
+    /// <summary>True while the box sits at a MicroPython prompt instead of booting or running its app.</summary>
+    public bool AtRepl
+    {
+        get
+        {
+            lock (gate)
+                return mode is Mode.Friendly or Mode.Raw;
+        }
+    }
+
+    public bool Has(string path) => Files.ContainsKey(path);
+
+    public string Text(string path) => Encoding.UTF8.GetString(Files[path]);
+
+    public ISerialLink Open(string portName)
+    {
+        lock (gate)
+        {
+            Opens++;
+            OpenLinks++;
+            OpenedPorts.Add(portName);
+            pending.Clear();
+        }
+
+        return new FakeBoxLink(this, portName);
+    }
+
+    /// <summary>What esptool's erase-flash does.</summary>
+    public void Erase()
+    {
+        lock (gate)
+        {
+            Files.Clear();
+            Dirs.Clear();
+            parts.Clear();
+            formatted = false;
+        }
+    }
+
+    /// <summary>What esptool's write-flash does: new MicroPython, then a hard reset.</summary>
+    public void Flash()
+    {
+        lock (gate)
+        {
+            RefuseRepl = RefuseReplAfterFlash;
+            Boot();
+        }
+    }
+
+    internal void LinkClosed()
+    {
+        lock (gate)
+            OpenLinks--;
+    }
+
+    internal void Reset()
+    {
+        lock (gate)
+        {
+            ResetTimes.Add(Time.Elapsed);
+            Boot();
+        }
+    }
+
+    /// <summary>The cable came out: the box loses power and boots again when it returns.</summary>
+    internal void PowerCycle()
+    {
+        lock (gate)
+            Boot();
+    }
+
+    internal string Take()
+    {
+        lock (gate)
+        {
+            if (mode == Mode.Booting && pending.Length == 0)
+                RunApp();
+            var s = pending.ToString();
+            pending.Clear();
+            return s;
+        }
+    }
+
+    /// <summary>Takes bytes from the wire; throws <see cref="BoxDisconnectedException"/> when the cable is pulled.</summary>
+    internal void Receive(ReadOnlySpan<byte> data)
+    {
+        lock (gate)
+        {
+            foreach (var b in data)
+                ReceiveByte(b);
+        }
+    }
+
+    private void Boot()
+    {
+        mode = Mode.Booting;
+        input.Clear();
+        pending.Clear();
+        if (!formatted)
+        {
+            Files["boot.py"] = Encoding.UTF8.GetBytes(DefaultBootPy);
+            formatted = true;
+        }
+    }
+
+    private void RunApp()
+    {
+        mode = Mode.App;
+        for (var i = 0; i < BootsPerStart; i++)
+            pending.Append(BootLine).Append("\r\n[BOOT] Loading app\r\n");
+        if (BootsPerStart > 1 && VersionAfterUpdate is not null)
+            Version = VersionAfterUpdate;
+        pending.Append("[APP] Connecting to WiFi\r\n");
+        if (StartupText is not null)
+            pending.Append("[APP] Server startup report: ").Append(StartupText).Append("\r\n");
+    }
+
+    private void ReceiveByte(byte b)
+    {
+        switch (mode)
+        {
+            case Mode.Booting or Mode.App:
+                if (b == CtrlC)
+                {
+                    mode = Mode.Friendly;
+                    pending.Append("\r\nKeyboardInterrupt\r\n>>> ");
+                }
+
+                break;
+            case Mode.Friendly:
+                Friendly(b);
+                break;
+            case Mode.Raw:
+                Raw(b);
+                break;
+        }
+    }
+
+    private void Friendly(byte b)
+    {
+        switch (b)
+        {
+            case CtrlA:
+                mode = Mode.Raw;
+                input.Clear();
+                pending.Append("\r\nraw REPL; CTRL-B to exit\r\n>");
+                break;
+            case CtrlB:
+                input.Clear();
+                pending.Append("\r\nMicroPython v1.24.1 on 2024-11-29; Generic ESP32S3 module with ESP32S3\r\n>>> ");
+                break;
+            case CtrlC:
+                input.Clear();
+                pending.Append("\r\n>>> ");
+                break;
+            case (byte)'\r':
+                var line = Encoding.UTF8.GetString(input.ToArray());
+                input.Clear();
+                if (line == Probe && RefuseRepl > 0)
+                    RefuseRepl--;
+                else if (line == Probe)
+                    pending.Append(line).Append("\r\nREPL OK\r\n>>> ");
+                else
+                    pending.Append(line).Append("\r\n>>> ");
+                break;
+            default:
+                input.Add(b);
+                break;
+        }
+    }
+
+    private void Raw(byte b)
+    {
+        switch (b)
+        {
+            case CtrlA:
+                input.Clear();
+                pending.Append("\r\nraw REPL; CTRL-B to exit\r\n>");
+                break;
+            case CtrlB:
+                mode = Mode.Friendly;
+                input.Clear();
+                pending.Append("\r\n>>> ");
+                break;
+            case CtrlC:
+                input.Clear();
+                break;
+            case CtrlD:
+                var code = Encoding.UTF8.GetString(input.ToArray());
+                input.Clear();
+                if (code.Contains("a2b_base64(", StringComparison.Ordinal) && ++Chunks == DisconnectOnChunk)
+                {
+                    DisconnectOnChunk = null;
+                    PowerCycle();
+                    throw new BoxDisconnectedException(new IOException("fake cable pulled"));
+                }
+
+                Commands.Add(code);
+                var (stdout, stderr) = Run(code);
+                pending.Append("OK").Append(stdout).Append('\x04').Append(stderr).Append("\x04>");
+                break;
+            default:
+                input.Add(b);
+                break;
+        }
+    }
+
+    private (string Out, string Err) Run(string code)
+    {
+        try
+        {
+            if (code.Contains("_walk('/', _out)", StringComparison.Ordinal))
+                return (ReadBox(), "");
+            if (code.Contains("a2b_base64(", StringComparison.Ordinal))
+                return WriteChunk(code);
+            if (code.Contains("os.mkdir(p)", StringComparison.Ordinal))
+                return MakeDirs(code);
+            if (code.Contains("recovery.clear_state()", StringComparison.Ordinal))
+            {
+                if (!Has("recovery.py"))
+                    return ("", Error("ImportError: no module named 'recovery'"));
+                ClearStateCalls++;
+                return ("", "");
+            }
+
+            if (code.Contains("api.mac()", StringComparison.Ordinal))
+                return ("@@" + Mac + "\r\n", "");
+            if (code.Contains("ota.create_config(", StringComparison.Ordinal))
+                return Store("config/ota_config.json", code);
+            if (code.Contains("WiFiConfig()", StringComparison.Ordinal))
+                return Store("config/wifi_config.json", code);
+            if (code.Contains("open(\"/config/dev_mode\", 'w').close()", StringComparison.Ordinal))
+            {
+                Dirs.Add("config");
+                return Store("config/dev_mode", "");
+            }
+
+            if (OsRemove().Match(code) is { Success: true } remove)
+            {
+                Files.Remove(Path(remove.Groups[1].Value));
+                return ("", "");
+            }
+
+            return ("", Error("NameError: the fake box does not know this command"));
+        }
+        catch (FileNotFoundException)
+        {
+            return ("", Error("OSError: [Errno 2] ENOENT"));
+        }
+    }
+
+    private string ReadBox()
+    {
+        var files = Files
+            .Where(f => !f.Key.StartsWith("tests/", StringComparison.Ordinal) && !f.Key.StartsWith("log/", StringComparison.Ordinal)
+                        && !f.Key.StartsWith("ota/", StringComparison.Ordinal) && !f.Key.StartsWith("sd/", StringComparison.Ordinal))
+            .ToDictionary(f => f.Key, f => GitBlob.Sha(f.Value));
+        return "@@" + JsonSerializer.Serialize(new { files, mpy = MpyRaw, version = Version }) + "\r\n";
+    }
+
+    private (string, string) WriteChunk(string code)
+    {
+        var open = OpenPart().Match(code);
+        var data = Convert.FromBase64String(Base64().Match(code).Groups[1].Value);
+        var part = Path(open.Groups[1].Value);
+        CheckParent(part);
+        if (open.Groups[2].Value == "wb")
+            parts[part] = [];
+        else if (!parts.ContainsKey(part))
+            throw new FileNotFoundException();
+        parts[part].AddRange(data);
+
+        if (Rename().Match(code) is { Success: true } rename)
+        {
+            var target = Path(rename.Groups[2].Value);
+            var bytes = parts[part].ToArray();
+            parts.Remove(part);
+            if (target == CorruptOnce && bytes.Length > 0)
+            {
+                CorruptOnce = null;
+                bytes[0] ^= 0xFF;
+            }
+
+            Files[target] = bytes;
+        }
+
+        return ("", "");
+    }
+
+    private (string, string) MakeDirs(string code)
+    {
+        var list = DirList().Match(code).Groups[1].Value;
+        foreach (Match m in Literal().Matches(list))
+        {
+            var p = "";
+            foreach (var part in Decode(m.Value).Split('/'))
+            {
+                p = p.Length == 0 ? part : p + "/" + part;
+                Dirs.Add(p);
+            }
+        }
+
+        return ("", "");
+    }
+
+    private (string, string) Store(string path, string text)
+    {
+        CheckParent(path);
+        Files[path] = Encoding.UTF8.GetBytes(text);
+        return ("", "");
+    }
+
+    private void CheckParent(string path)
+    {
+        var slash = path.LastIndexOf('/');
+        if (slash > 0 && !Dirs.Contains(path[..slash]))
+            throw new FileNotFoundException(path);
+    }
+
+    private static string Path(string literal) => Decode(literal).TrimStart('/');
+
+    private static string Decode(string literal) => JsonSerializer.Deserialize<string>(literal)!;
+
+    private static string Error(string line) => "Traceback (most recent call last):\r\n  File \"<stdin>\", line 1\r\n" + line + "\r\n";
+
+    [GeneratedRegex("""open\(("(?:[^"\\]|\\.)*"), "(wb|ab)"\)""")]
+    private static partial Regex OpenPart();
+
+    [GeneratedRegex("""a2b_base64\("([^"]*)"\)""")]
+    private static partial Regex Base64();
+
+    [GeneratedRegex("""os\.rename\(("(?:[^"\\]|\\.)*"), ("(?:[^"\\]|\\.)*")\)""")]
+    private static partial Regex Rename();
+
+    [GeneratedRegex("""os\.remove\(("(?:[^"\\]|\\.)*")\)\s*except OSError as e""")]
+    private static partial Regex OsRemove();
+
+    [GeneratedRegex("""for d in (\[.*\]):""")]
+    private static partial Regex DirList();
+
+    [GeneratedRegex("""("(?:[^"\\]|\\.)*")""")]
+    private static partial Regex Literal();
+}
