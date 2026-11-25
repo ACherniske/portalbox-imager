@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace PortalBoxImager.Core.Box;
 
 /// <summary>
@@ -7,4 +9,11 @@ namespace PortalBoxImager.Core.Box;
 public sealed record BoxCommand(string Code, IReadOnlyList<string> Secrets)
 {
     public BoxCommand(string code) : this(code, []) { }
+
+    // The code can hold secrets; its text form says only how big it is.
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append($"Code = {Code.Length} characters, Secrets = {Secrets.Count}");
+        return true;
+    }
 }

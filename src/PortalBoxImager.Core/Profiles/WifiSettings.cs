@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace PortalBoxImager.Core.Profiles;
 
 /// <summary>
@@ -13,4 +15,14 @@ public sealed record WifiSettings(
     string? Username,
     string? Identity,
     string? CaCertPem,
-    string? Bssid);
+    string? Bssid)
+{
+    // The record's text form goes into logs and messages: never the password, and not the whole certificate.
+    private bool PrintMembers(StringBuilder builder)
+    {
+        builder.Append($"Ssid = {Ssid}, Security = {Security}, Password = ***, Username = {Username}, ")
+            .Append($"Identity = {Identity}, CaCertPem = {(CaCertPem is null ? "" : $"{CaCertPem.Length} characters")}, ")
+            .Append($"Bssid = {Bssid}");
+        return true;
+    }
+}
