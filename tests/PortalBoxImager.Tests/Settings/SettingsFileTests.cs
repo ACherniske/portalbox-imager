@@ -108,6 +108,20 @@ public class SettingsFileTests
     }
 
     [Fact]
+    public void Apply_String_ControlCharsRoundTrip()
+    {
+        var value = new SettingValue.Str("t\tr\re\x01\x7fé");
+        var r = SettingsFile.Parse(Read("settings.py")).Apply(Overrides(("LED_TYPE", value)));
+        Assert.Contains("LED_TYPE = \"t\\tr\\re\\x01\\x7fé\"", r.Text);
+        Assert.Equal(value, Get(r.Text, "LED_TYPE").Default);
+    }
+
+    [Fact]
+    public void Apply_String_LoneSurrogate_Throws() =>
+        Assert.Throws<ArgumentException>(() =>
+            SettingsFile.Parse(Read("settings.py")).Apply(Overrides(("LED_TYPE", new SettingValue.Str("a\ud800")))));
+
+    [Fact]
     public void Parse_SingleQuotedStringWithEscapes()
     {
         Assert.Equal(new SettingValue.Str("it's\tx\\d"), Get("S = 'it\\'s\\tx\\d'\n", "S").Default);

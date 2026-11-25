@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using PortalBoxImager.Core.Box;
 
 namespace PortalBoxImager.Core.Settings;
 
@@ -101,8 +102,10 @@ public sealed class SettingsFile
 
     /// <summary>
     /// Writes each override into its setting's value span. Everything else in the file is
-    /// byte-identical. A multi-line <c>const(...)</c> becomes one line.
+    /// byte-identical. A multi-line <c>const(...)</c> becomes one line. Strings are written with
+    /// <see cref="PyLiteral.Str"/>.
     /// </summary>
+    /// <exception cref="ArgumentException">A string override holds a lone surrogate.</exception>
     public ApplyResult Apply(IReadOnlyDictionary<string, SettingValue> overrides)
     {
         ArgumentNullException.ThrowIfNull(overrides);
@@ -141,30 +144,9 @@ public sealed class SettingsFile
     {
         SettingValue.Int i when isConst => $"const({i.Value.ToString(CultureInfo.InvariantCulture)})",
         SettingValue.Int i => i.Value.ToString(CultureInfo.InvariantCulture),
-        SettingValue.Str s => WriteStr(s.Value),
+        SettingValue.Str s => PyLiteral.Str(s.Value),
         _ => throw new ArgumentOutOfRangeException(nameof(value)),
     };
-
-    // Replaced by PyLiteral.Str in Task 5.
-    private static string WriteStr(string value)
-    {
-        var sb = new StringBuilder(value.Length + 2).Append('"');
-        foreach (char c in value)
-        {
-            switch (c)
-            {
-                case '\\': sb.Append(@"\\"); break;
-                case '"': sb.Append("\\\""); break;
-                case '\n': sb.Append(@"\n"); break;
-                case '\r': sb.Append(@"\r"); break;
-                case '\t': sb.Append(@"\t"); break;
-                case < ' ' or '\x7f': sb.Append(CultureInfo.InvariantCulture, $"\\x{(int)c:x2}"); break;
-                default: sb.Append(c); break;
-            }
-        }
-
-        return sb.Append('"').ToString();
-    }
 
     /// <summary>Matches <c>NAME = </c> at <paramref name="i"/>; on success reads the value that follows.</summary>
     private static bool TryReadAssignment(string text, int i, out Entry entry, out int valueStart)
