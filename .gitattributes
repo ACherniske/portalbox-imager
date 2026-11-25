@@ -2,3 +2,4 @@
 
 # esptool captures keep their real CRLF line ends
 tests/PortalBoxImager.Tests/Fixtures/esptool/*.txt -text
+tests/PortalBoxImager.Tests/Fixtures/boot/*.txt -text
