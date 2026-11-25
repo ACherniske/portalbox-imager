@@ -1,1 +1,4 @@
 *.bundle binary
+
+# esptool captures keep their real CRLF line ends
+tests/PortalBoxImager.Tests/Fixtures/esptool/*.txt -text
