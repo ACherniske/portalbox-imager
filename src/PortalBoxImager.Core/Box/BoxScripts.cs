@@ -1,4 +1,5 @@
 using PortalBoxImager.Core.Profiles;
+using PortalBoxImager.Core.Releases;
 
 namespace PortalBoxImager.Core.Box;
 
@@ -147,16 +148,17 @@ public static class BoxScripts
         : Remove(DevFlagPath);
 
     /// <summary>Writes <c>/config/ota_config.json</c> through the firmware's own <c>ota.create_config</c>.</summary>
-    /// <exception cref="ArgumentException">The repository is not <c>owner/name</c>.</exception>
+    /// <exception cref="ImagerException">The repository is not <c>owner/name</c> (as <see cref="RepoRef"/> reads it).</exception>
     public static BoxCommand WriteOta(OtaSettings o)
     {
-        var parts = o.Repository.Split('/');
-        if (parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0)
-            throw new ArgumentException($"The update repository must be owner/name, not \"{o.Repository}\".", nameof(o));
+        if (!RepoRef.TryParse(o.Repository, out var repo))
+            throw new ImagerException(
+                $"The site's update repository \"{o.Repository}\" is not owner/name.",
+                "Fix the repository in the site's Updates tab.");
 
         return new($"""
             from net import ota
-            ota.create_config(user={PyLiteral.Str(parts[0])}, repository={PyLiteral.Str(parts[1])}, token={PyLiteral.Str(o.Token)}, ignore={PyLiteral.StrList(o.Ignore)}, enabled={PyLiteral.Bool(o.Enabled)})
+            ota.create_config(user={PyLiteral.Str(repo.Owner)}, repository={PyLiteral.Str(repo.Name)}, token={PyLiteral.Str(o.Token)}, ignore={PyLiteral.StrList(o.Ignore)}, enabled={PyLiteral.Bool(o.Enabled)})
             """, Secrets(o.Token));
     }
 
@@ -164,7 +166,7 @@ public static class BoxScripts
     /// Writes <c>/config/wifi_config.json</c> through the firmware's own <c>WiFiConfig</c>, which
     /// encrypts the password on the box. Enterprise uses <c>ca-cert.pem</c>, written separately.
     /// </summary>
-    /// <exception cref="ArgumentException">PEAP or TTLS without a username.</exception>
+    /// <exception cref="ImagerException">PEAP or TTLS without a username.</exception>
     public static BoxCommand WriteWifi(WifiSettings w)
     {
         string ssid = PyLiteral.Str(w.Ssid), password = PyLiteral.Str(w.Password), bssid = PyLiteral.StrOrNone(w.Bssid);
@@ -176,8 +178,10 @@ public static class BoxScripts
         }
         else
         {
-            if (string.IsNullOrEmpty(w.Username))
-                throw new ArgumentException("PEAP and TTLS need a username.", nameof(w));
+            if (string.IsNullOrWhiteSpace(w.Username))
+                throw new ImagerException(
+                    $"The site's WiFi uses {w.Security} but has no username.",
+                    "Add the username in the site's WiFi tab.");
             var method = w.Security switch
             {
                 WifiSecurity.Peap => "set_eap_peap",

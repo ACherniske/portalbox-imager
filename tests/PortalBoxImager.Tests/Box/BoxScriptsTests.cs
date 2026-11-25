@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using PortalBoxImager.Core;
 using PortalBoxImager.Core.Box;
 using PortalBoxImager.Core.Deploy;
 using PortalBoxImager.Core.Profiles;
@@ -270,8 +271,18 @@ public sealed class BoxScriptsTests : IDisposable
 
     [Theory]
     [InlineData(WifiSecurity.Peap), InlineData(WifiSecurity.Ttls)]
-    public void WriteWifi_EnterpriseWithoutUsername_Throws(WifiSecurity security) =>
-        Assert.Throws<ArgumentException>(() => BoxScripts.WriteWifi(Wifi(security)));
+    public void WriteWifi_EnterpriseWithoutUsername_SaysFixTheSite(WifiSecurity security)
+    {
+        var e = Assert.Throws<ImagerException>(() => BoxScripts.WriteWifi(Wifi(security)));
+
+        Assert.Equal($"The site's WiFi uses {security} but has no username.", e.Message);
+        Assert.Equal("Add the username in the site's WiFi tab.", e.NextAction);
+    }
+
+    [Theory]
+    [InlineData(WifiSecurity.Peap), InlineData(WifiSecurity.Ttls)]
+    public void WriteWifi_EnterpriseWithBlankUsername_SaysFixTheSite(WifiSecurity security) =>
+        Assert.Throws<ImagerException>(() => BoxScripts.WriteWifi(Wifi(security, username: "  ")));
 
     [Fact]
     public void WriteWifi_SaveFails_Raises()
@@ -323,6 +334,19 @@ public sealed class BoxScriptsTests : IDisposable
 
     [Theory]
     [InlineData("noslash"), InlineData("a/b/c"), InlineData("/name"), InlineData("owner/"), InlineData("")]
-    public void WriteOta_RepositoryNotOwnerSlashName_Throws(string repository) =>
-        Assert.Throws<ArgumentException>(() => BoxScripts.WriteOta(new(true, repository, "", [])));
+    [InlineData("own er/name"), InlineData("owner/na\"me")]
+    public void WriteOta_RepositoryNotOwnerSlashName_SaysFixTheSite(string repository)
+    {
+        var e = Assert.Throws<ImagerException>(() => BoxScripts.WriteOta(new(true, repository, "ghp_example", [])));
+
+        Assert.Equal($"The site's update repository \"{repository}\" is not owner/name.", e.Message);
+        Assert.Equal("Fix the repository in the site's Updates tab.", e.NextAction);
+    }
+
+    [Theory]
+    [InlineData(" owner/name"), InlineData("owner/name "), InlineData("\towner/name\n")]
+    public void WriteOta_SurroundingSpaces_Trimmed(string repository) =>
+        Assert.Contains(
+            "user=\"owner\", repository=\"name\",",
+            BoxScripts.WriteOta(new(true, repository, "", [])).Code);
 }
