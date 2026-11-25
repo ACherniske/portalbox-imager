@@ -1,3 +1,4 @@
+using PortalBoxImager.Core.Releases;
 using PortalBoxImager.Core.Serial;
 
 namespace PortalBoxImager.Core.Runs;
@@ -5,8 +6,11 @@ namespace PortalBoxImager.Core.Runs;
 /// <summary>
 /// Flashes the release's MicroPython, then waits until it answers at the prompt. An erased box
 /// formats its filesystem on the first boot, which can take a few seconds: up to 3 tries, 3 s apart.
+/// With <paramref name="checkBox"/> (an update, whose files stay), it then reads the box again and
+/// requires the new MicroPython to take this release's <c>.mpy</c> files: a wrong or half-written
+/// image fails here, before the app is loaded onto it.
 /// </summary>
-public sealed class InstallFirmwareStep : IRunStep
+public sealed class InstallFirmwareStep(bool checkBox = false) : IRunStep
 {
     private const int Tries = 3;
     private static readonly TimeSpan BetweenTries = TimeSpan.FromSeconds(3);
@@ -38,7 +42,9 @@ public sealed class InstallFirmwareStep : IRunStep
         {
             try
             {
-                await ctx.Session.ReplAsync(ct);
+                var repl = await ctx.Session.ReplAsync(ct);
+                if (checkBox)
+                    await CheckBoxAsync(ctx, repl, release, ct);
                 return;
             }
             catch (ImagerException e) when (attempt < Tries && e is NoReplException or BoxDisconnectedException)
@@ -48,5 +54,15 @@ public sealed class InstallFirmwareStep : IRunStep
                 await Task.Delay(BetweenTries, ctx.Services.Time, ct);
             }
         }
+    }
+
+    private static async Task CheckBoxAsync(RunContext ctx, RawRepl repl, ReleaseFiles release, CancellationToken ct)
+    {
+        var box = await BoxCalls.ReadBoxAsync(repl, ct);
+        ctx.Box = box;
+        if (box.MpyVersion == release.Bundle.Mpy)
+            return;
+        ctx.Log.Write($"After flashing, the box runs MicroPython for .mpy {box.MpyVersion}; the release needs {release.Bundle.Mpy}.");
+        throw new ImagerException("The firmware did not install as expected.", "Press Try again.");
     }
 }

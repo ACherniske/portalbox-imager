@@ -1,3 +1,4 @@
+using PortalBoxImager.Core.Bundles;
 using PortalBoxImager.Core.Logging;
 using PortalBoxImager.Core.Profiles;
 using PortalBoxImager.Core.Releases;
@@ -18,6 +19,9 @@ public sealed class RunHarness : IDisposable
 {
     public static readonly BoxPort Port = new(
         "COM7", "10C4", "EA60", "0123456789ABCDEF0123456789ABCDEF", "Silicon Labs CP210x USB to UART Bridge");
+
+    /// <summary>The v0.2.0 app bundle the fake GitHub serves.</summary>
+    public static readonly Bundle Release = Bundle.Read(Fixture.Bytes("v0.2.0", "portalbox.bundle"));
 
     private readonly string dir = Directory.CreateTempSubdirectory("pbi-run-").FullName;
 
@@ -67,7 +71,37 @@ public sealed class RunHarness : IDisposable
         new(RunMode.NewBox, FakeGitHub.Repo, "v0.2.0", site ?? Samples.Personal, hardware, Port,
             erase, LoadApp: true, ReplaceSite: false, ReplaceHardware: false, ReinstallFirmware: false, devMode);
 
+    public static RunOptions UpdateOptions(
+        bool loadApp = false, bool replaceSite = false, bool replaceHardware = false, bool reinstall = false,
+        bool devMode = false, SiteProfile? site = null, HardwareProfile? hardware = null) =>
+        new(RunMode.Update, FakeGitHub.Repo, "v0.2.0", site ?? Samples.Personal, hardware, Port,
+            Erase: false, loadApp, replaceSite, replaceHardware, reinstall, devMode);
+
     public RunContext Context(RunOptions options) => new(options, Services, Log, Progress);
+
+    /// <summary>
+    /// Makes the box one in service on v0.2.0: every release file, its own pins, settings, server,
+    /// WiFi and update settings, a CA certificate, and a config file only it knows about.
+    /// </summary>
+    public void PutBoxInService()
+    {
+        foreach (var (path, _) in Release.Hashes)
+            Put(path, Release.Content(path).ToArray());
+        Put("config/pins.py", "PIN_RELAY = 21\n"u8.ToArray());
+        Put("config/settings.py", "LED_COUNT = const(7)\n"u8.ToArray());
+        Put("config/api_config.json", "{\"url\":\"https://old.example.edu\"}"u8.ToArray());
+        Put("config/wifi_config.json", "{\"ssid\":\"OldNet\"}"u8.ToArray());
+        Put("config/ota_config.json", "{\"enabled\":false}"u8.ToArray());
+        Put("config/box_notes.json", "{\"room\":\"B12\"}"u8.ToArray());
+        Put("ca-cert.pem", "-----BEGIN CERTIFICATE-----\nold\n"u8.ToArray());
+    }
+
+    private void Put(string path, byte[] data)
+    {
+        Box.Files[path] = data;
+        for (var slash = path.IndexOf('/'); slash > 0; slash = path.IndexOf('/', slash + 1))
+            Box.Dirs.Add(path[..slash]);
+    }
 
     public void Dispose()
     {

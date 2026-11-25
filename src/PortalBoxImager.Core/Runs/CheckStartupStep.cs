@@ -28,7 +28,7 @@ public sealed class CheckStartupStep : IRunStep
         ctx.Log.Write($"Startup report \"{report.Text}\" after {report.Boots} start(s).");
         if (report.Boots == 1)
         {
-            ctx.FinalVersion = ctx.Options.Tag;
+            ctx.FinalVersion = AppVersion(ctx);
             return;
         }
 
@@ -38,5 +38,20 @@ public sealed class CheckStartupStep : IRunStep
         ctx.FinalVersion = box.Version;
         ctx.Log.Write($"The box ended on {box.Version ?? "no recorded version"}.");
         await ctx.Session.RestartAsync(ct);
+    }
+
+    /// <summary>
+    /// The release's tag when every release file on the box (as last read) hashes as published;
+    /// otherwise the version <c>/ota/state.json</c> records, which an app load clears.
+    /// </summary>
+    private static string? AppVersion(RunContext ctx)
+    {
+        var box = ctx.Box;
+        var release = ctx.Release ?? throw new InvalidOperationException("Check startup runs after Download.");
+        if (box is null)
+            return null;
+        var runsRelease = release.Bundle.Hashes.All(
+            f => box.Files.TryGetValue(f.Key, out var sha) && string.Equals(sha, f.Value, StringComparison.Ordinal));
+        return runsRelease ? ctx.Options.Tag : box.Version;
     }
 }

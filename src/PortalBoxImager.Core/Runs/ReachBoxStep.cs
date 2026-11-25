@@ -1,0 +1,37 @@
+namespace PortalBoxImager.Core.Runs;
+
+/// <summary>
+/// Stops the box at the prompt and reads it before an update changes anything. It refuses a box
+/// the imager did not set up (no <c>recovery.py</c>) and one whose MicroPython cannot import this
+/// release's <c>.mpy</c> files unless the firmware is reinstalled too. A box in dev mode stays in
+/// it unless staff, asked, say to turn it off.
+/// </summary>
+public sealed class ReachBoxStep : IRunStep
+{
+    public string Title => "Reach the box";
+
+    public async Task RunAsync(RunContext ctx, CancellationToken ct)
+    {
+        var o = ctx.Options;
+        var release = ctx.Release ?? throw new InvalidOperationException("Reach the box runs after Download.");
+        var repl = await ctx.Session.ReplAsync(ct);
+        var box = await BoxCalls.ReadBoxAsync(repl, ct);
+        ctx.Box = box;
+        ctx.Log.Write($"The box runs MicroPython for .mpy {box.MpyVersion}, app {box.Version ?? "unknown"}, {box.Files.Count} files.");
+
+        if (!box.HasRecovery)
+            throw new ImagerException("This box was set up some other way.", "Use Set up a new box instead.");
+        if (box.MpyVersion != release.Bundle.Mpy && !o.ReinstallFirmware)
+        {
+            ctx.Log.Write($"{o.Tag} needs MicroPython for .mpy {release.Bundle.Mpy}.");
+            throw new ImagerException(
+                $"This box's firmware is too old for {o.Tag}.", "Tick Reinstall the firmware too, then press Try again.");
+        }
+
+        if (box.DevMode && !o.DevMode)
+        {
+            ctx.KeepDevMode = await ctx.Services.Prompt.AskAsync("This box is in dev mode.", "Keep dev mode", "Turn it off", ct);
+            ctx.Log.Write(ctx.KeepDevMode ? "Staff kept dev mode." : "Staff turned dev mode off.");
+        }
+    }
+}

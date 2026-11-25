@@ -39,6 +39,9 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
     /// <summary><c>sys.implementation._mpy</c>: 6.3 on the bench board.</summary>
     public int MpyRaw { get; set; } = 11014;
 
+    /// <summary>The <see cref="MpyRaw"/> a flash leaves behind, or null for the same as before.</summary>
+    public int? MpyRawAfterFlash { get; set; }
+
     /// <summary>What <c>/ota/state.json</c> records, or null for none.</summary>
     public string? Version { get; set; }
 
@@ -125,6 +128,7 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
         lock (gate)
         {
             RefuseRepl = RefuseReplAfterFlash;
+            MpyRaw = MpyRawAfterFlash ?? MpyRaw;
             Boot();
         }
     }
