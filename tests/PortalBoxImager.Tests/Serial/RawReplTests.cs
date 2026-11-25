@@ -365,4 +365,126 @@ public sealed class RawReplTests : IDisposable
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             repl.ExecAsync(new BoxCommand("x"), Timeout, new CancellationToken(canceled: true)));
     }
+
+    // ---- After a cancelled or unanswered command the box's state is unknown
+
+    /// <summary>Runs <paramref name="code"/> and cancels it once <paramref name="cancelWhen"/> holds at a read.</summary>
+    private async Task CancelledExec(string code, Func<bool> cancelWhen)
+    {
+        using var cts = new CancellationTokenSource();
+        link.OnRead = _ =>
+        {
+            if (!cancelWhen())
+                return;
+            cts.Cancel();
+            cts.Token.ThrowIfCancellationRequested();   // as a real read does once cancelled
+        };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => repl.ExecAsync(new BoxCommand(code), Timeout, cts.Token));
+        link.OnRead = null;
+    }
+
+    [Fact]
+    public async Task Exec_CancelledWhileWaitingForReply_NextExecGetsItsOwnAnswer()
+    {
+        AnswerRaw();
+        await CancelledExec("print('first')", () => link.Writes.Contains("\x04"));
+        link.Emit("OKfirst\r\n\x04\x04>");   // the first command's reply, still on its way
+        AnswerRun("second\r\n");
+
+        Assert.Equal("second\r\n", await Exec("print('second')"));
+    }
+
+    [Fact]
+    public async Task Exec_AfterCancel_InterruptsThenReentersRaw()
+    {
+        AnswerRaw();
+        await CancelledExec("print('first')", () => link.Writes.Contains("\x04"));
+        var before = link.Writes.Count;
+        AnswerRun("2\r\n");
+
+        await Exec("print(2)");
+
+        Assert.Equal(["\x03\x03", "\x01", "print(2)", "\x04"], link.Writes.Skip(before));
+    }
+
+    [Fact]
+    public async Task Exec_CancelledMidCode_NextExecStartsClean()
+    {
+        AnswerRaw();
+        await CancelledExec(new string('a', 600), () => link.Writes.Count == 2);   // Ctrl-A and the first chunk
+        var before = link.Writes.Count;
+        AnswerRun("2\r\n");
+
+        Assert.Equal("2\r\n", await Exec("print(2)"));
+        Assert.Equal(["\x03\x03", "\x01", "print(2)", "\x04"], link.Writes.Skip(before));
+    }
+
+    [Fact]
+    public async Task Exec_AfterTimeout_InterruptsBeforeReentering()
+    {
+        AnswerRaw();
+        link.On("\x04", "OK", once: true);
+        AnswerRun("back");
+
+        await Assert.ThrowsAsync<BoxNoAnswerException>(() => Exec("x"));
+        var before = link.Writes.Count;
+        await Exec("y");
+
+        Assert.Equal(["\x03\x03", "\x01", "y", "\x04"], link.Writes.Skip(before));
+    }
+
+    [Fact]
+    public async Task Exec_InterruptsOnlyOnce_AfterRecovering()
+    {
+        AnswerRaw();
+        await CancelledExec("print('first')", () => link.Writes.Contains("\x04"));
+        AnswerRun("2\r\n");
+        await Exec("print(2)");
+        await repl.LeaveRawAsync(CancellationToken.None);
+        var before = link.Writes.Count;
+        AnswerRun("3\r\n");
+
+        await Exec("print(3)");
+
+        Assert.Equal(["\x01", "print(3)", "\x04"], link.Writes.Skip(before));
+    }
+
+    [Fact]
+    public async Task Exec_AfterPythonError_NoInterrupt()
+    {
+        AnswerRaw();
+        link.On("\x04", "OK\x04Traceback\x04>", once: true);
+        AnswerRun("ok");
+
+        await Assert.ThrowsAsync<BoxScriptException>(() => Exec("x"));
+        await Exec("y");
+
+        Assert.DoesNotContain("\x03\x03", link.Writes);
+    }
+
+    [Fact]
+    public async Task StopAtRepl_ClearsAnEarlierCancel()
+    {
+        AnswerRaw();
+        await CancelledExec("print('first')", () => link.Writes.Contains("\x04"));
+        link.On(Probe, "REPL OK\r\n>>> ");
+        await repl.StopAtReplAsync(CancellationToken.None);
+        var before = link.Writes.Count;
+        AnswerRun("2\r\n");
+
+        await Exec("print(2)");
+
+        Assert.Equal(["\x01", "print(2)", "\x04"], link.Writes.Skip(before));
+    }
+
+    [Fact]
+    public async Task Exec_EmptyCode_Refused()
+    {
+        // A bare Ctrl-D in raw mode is a soft reset, which would restart the app.
+        AnswerRaw();
+
+        await Assert.ThrowsAsync<ArgumentException>(() => Exec(""));
+
+        Assert.Empty(link.Writes);
+    }
 }

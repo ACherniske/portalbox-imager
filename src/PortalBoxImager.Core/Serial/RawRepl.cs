@@ -32,6 +32,10 @@ public sealed class RawRepl(ISerialLink link, RunLog log, TimeProvider? time = n
     private readonly List<byte> received = [];
     private bool inRaw;
 
+    // A command ended without its whole reply (cancelled, timed out, box lost): it may still be
+    // running, or half its code may sit in the box's input line.
+    private bool unsure;
+
     /// <summary>
     /// The firmware's <c>to_repl</c>: reset the box, then Ctrl-C every 100 ms for 4 s to stop
     /// <c>main.py</c> in its safe-mode wait, Ctrl-B for the normal prompt, and check it answers.
@@ -39,6 +43,7 @@ public sealed class RawRepl(ISerialLink link, RunLog log, TimeProvider? time = n
     public async Task StopAtReplAsync(CancellationToken ct)
     {
         inRaw = false;
+        unsure = false;   // the reset ends whatever was running
         received.Clear();
         log.Write("Restarting the box and stopping it at the MicroPython prompt.");
 
@@ -63,15 +68,32 @@ public sealed class RawRepl(ISerialLink link, RunLog log, TimeProvider? time = n
     /// <summary>
     /// Runs <paramref name="cmd"/> and returns what it printed. A Python error on the box raises
     /// <see cref="BoxScriptException"/>; no complete reply within <paramref name="timeout"/> raises
-    /// <see cref="BoxNoAnswerException"/>.
+    /// <see cref="BoxNoAnswerException"/>. After any failure but a Python error, the next call first
+    /// interrupts the box and enters raw mode again, so it never reads an earlier command's reply.
     /// </summary>
     public async Task<string> ExecAsync(BoxCommand cmd, TimeSpan timeout, CancellationToken ct)
     {
+        // A bare Ctrl-D in raw mode is a soft reset, not an empty command.
+        ArgumentException.ThrowIfNullOrEmpty(cmd.Code);
         ct.ThrowIfCancellationRequested();
         foreach (var secret in cmd.Secrets)
             log.AddSecret(secret);
         log.Write("REPL <<< " + cmd.Code);
 
+        try
+        {
+            return await RunAsync(cmd, timeout, ct);
+        }
+        catch (Exception e) when (e is not BoxScriptException)
+        {
+            inRaw = false;
+            unsure = true;
+            throw;
+        }
+    }
+
+    private async Task<string> RunAsync(BoxCommand cmd, TimeSpan timeout, CancellationToken ct)
+    {
         if (!inRaw)
             await EnterRawAsync(ct);
 
@@ -91,7 +113,6 @@ public sealed class RawRepl(ISerialLink link, RunLog log, TimeProvider? time = n
         var complete = await ReadUntilAsync(() => (reply = ParseReply()) is not null, timeout - clock.GetElapsedTime(start), ct);
         if (!complete || reply is not { } r)
         {
-            inRaw = false;
             log.Write("Box went quiet after:\n" + Received(0, received.Count));
             throw new BoxNoAnswerException();
         }
@@ -118,6 +139,11 @@ public sealed class RawRepl(ISerialLink link, RunLog log, TimeProvider? time = n
 
     private async Task EnterRawAsync(CancellationToken ct)
     {
+        // Ctrl-C stops a command still running (and clears a half-sent line); Ctrl-A then resets the
+        // raw REPL. Everything the box sent before handling Ctrl-A arrives before its banner, so an
+        // old reply can never be read as the next command's.
+        if (unsure)
+            await LinkCalls.WriteAsync(link, new[] { CtrlC, CtrlC }, ct);
         received.Clear();
         await LinkCalls.WriteAsync(link, new[] { CtrlA }, ct);
         if (!await ReadUntilAsync(() => IndexOf(RawBanner, 0) >= 0, RawBannerWait, ct))
@@ -127,6 +153,7 @@ public sealed class RawRepl(ISerialLink link, RunLog log, TimeProvider? time = n
         }
 
         inRaw = true;
+        unsure = false;
     }
 
     /// <summary>Positions of <c>OK</c> and the two Ctrl-D that end stdout and stderr, once all have arrived.</summary>
