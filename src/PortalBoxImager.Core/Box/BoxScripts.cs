@@ -95,9 +95,11 @@ public static class BoxScripts
                     f.write(ubinascii.a2b_base64({PyLiteral.Str(Convert.ToBase64String(chunk.Span))}))
 
                 """;
+            var logText = $"write {path} bytes {at}-{at + chunk.Length} of {data.Length}";
             at += chunk.Length;
             if (at == data.Length)
             {
+                logText += ", then rename into place";
                 code += $"""
                     import os
                     try:
@@ -108,7 +110,7 @@ public static class BoxScripts
 
                     """;
             }
-            yield return new(code);
+            yield return new(code) { LogText = logText };
         }
         while (at < data.Length);
     }
