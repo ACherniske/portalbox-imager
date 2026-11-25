@@ -77,7 +77,7 @@ public class PortFinderTests
     [Fact]
     public void Filter_NativeUsbOnly_FlagsMoveCable()
     {
-        var finder = new PortFinder(() => [Native, Builtin]);
+        IPortFinder finder = new PortFinder(() => [Native, Builtin]);   // what the Box list sees
 
         Assert.Empty(finder.List());
         Assert.True(finder.NativeUsbOnly);
