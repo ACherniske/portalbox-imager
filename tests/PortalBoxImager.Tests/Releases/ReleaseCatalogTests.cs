@@ -191,6 +191,23 @@ public sealed class ReleaseCatalogTests : IDisposable
     }
 
     [Fact]
+    public async Task Get_CacheWriteFails_StillReturnsTheCheckedFiles()
+    {
+        var tagDir = Path.Combine(dir, "local", "releases", "o", "r", "v0.2.0");
+        Directory.CreateDirectory(tagDir);
+        var firmwarePath = Path.Combine(tagDir, ReleaseAssets.Firmware);
+        File.WriteAllBytes(firmwarePath, [1]);
+        using var held = new FileStream(firmwarePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        var files = await catalog.GetAsync(Repo, "v0.2.0", null, null, Ct);
+
+        Assert.Equal(github.Firmware, files.Firmware);
+        Assert.Equal(github.SettingsPy, files.SettingsPy);
+        Assert.Null(cache.TryGet(Repo, "v0.2.0"));
+        Assert.Empty(cache.Tags(Repo));
+    }
+
+    [Fact]
     public async Task Get_BadBundle_NotCached()
     {
         var bundle = (byte[])github.Bundle.Clone();

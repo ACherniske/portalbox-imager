@@ -47,7 +47,7 @@ public sealed class ReleaseCatalog(GitHubClient gh, ReleaseCache cache)
 
     /// <summary>
     /// The four files of a release: from the cache, or downloaded (firmware, bundle, pins.py, settings.py),
-    /// the bundle checked by <see cref="Bundle.Read"/>, then cached. Progress runs 0 to 1.
+    /// the bundle checked by <see cref="Bundle.Read"/>, then cached if the disk allows. Progress runs 0 to 1.
     /// </summary>
     public async Task<ReleaseFiles> GetAsync(
         RepoRef repo, string tag, string? token, IProgress<double>? progress, CancellationToken ct)
@@ -71,7 +71,15 @@ public sealed class ReleaseCatalog(GitHubClient gh, ReleaseCache cache)
         var settings = await gh.GetFileAsync(repo, ReleaseAssets.SettingsPath, tag, token, ct).ConfigureAwait(false);
 
         var files = new ReleaseFiles(tag, firmware, bundle, pins, settings);
-        cache.Put(repo, files, release.Published);
+        try
+        {
+            cache.Put(repo, files, release.Published);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Best effort: the files are downloaded and checked, so the run goes on. Without the
+            // "complete" marker the half-written folder counts as not cached and is replaced next time.
+        }
         progress?.Report(1.0);
         return files;
     }

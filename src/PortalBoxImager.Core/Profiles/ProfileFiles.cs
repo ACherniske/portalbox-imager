@@ -12,24 +12,46 @@ internal static partial class ProfileFiles
     private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
 
     /// <summary>Writes <c>&lt;id&gt;.json.tmp</c>, then moves it over <c>&lt;id&gt;.json</c>.</summary>
-    public static void Save(string dir, string id, JsonObject json)
+    public static void Save(string dir, string id, string kind, JsonObject json)
     {
         var path = PathOf(dir, id);
-        Directory.CreateDirectory(dir);
-        var tmp = path + ".tmp";
-        File.WriteAllBytes(tmp, Encoding.UTF8.GetBytes(json.ToJsonString(Indented)));
-        File.Move(tmp, path, overwrite: true);
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var tmp = path + ".tmp";
+            File.WriteAllBytes(tmp, Encoding.UTF8.GetBytes(json.ToJsonString(Indented)));
+            File.Move(tmp, path, overwrite: true);
+        }
+        catch (Exception e) when (IsFileSystem(e))
+        {
+            throw new ImagerException(
+                $"Cannot save the {kind} file {Path.GetFileName(path)}.",
+                $"Close any program that has {path} open and check there is free disk space, then try again.",
+                e);
+        }
     }
 
     /// <summary>Removes the profile's file; a missing file or folder is not an error.</summary>
-    public static void Delete(string dir, string id)
+    public static void Delete(string dir, string id, string kind)
     {
         var path = PathOf(dir, id);
-        if (Directory.Exists(dir))
+        try
         {
-            File.Delete(path);
+            if (Directory.Exists(dir))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception e) when (IsFileSystem(e))
+        {
+            throw new ImagerException(
+                $"Cannot delete the {kind} file {Path.GetFileName(path)}.",
+                $"Close any program that has {path} open, then try again.",
+                e);
         }
     }
+
+    private static bool IsFileSystem(Exception e) => e is IOException or UnauthorizedAccessException;
 
     /// <summary>
     /// Reads every <c>*.json</c> in <paramref name="dir"/>, passing each file's id to <paramref name="read"/>;
@@ -53,6 +75,13 @@ internal static partial class ProfileFiles
                 if (!IdPattern().IsMatch(id) || !string.Equals(JsonRead.Str(o, "id"), id, StringComparison.Ordinal))
                     throw new FormatException($"id inside the file does not match its name {id}");
                 all.Add(read(o, id));
+            }
+            catch (Exception e) when (IsFileSystem(e))
+            {
+                throw new ImagerException(
+                    $"Cannot read the saved {kind} file {Path.GetFileName(path)}.",
+                    $"Close any program that has {path} open, then try again.",
+                    e);
             }
             catch (Exception e) when (JsonRead.IsDamage(e) || e is CryptographicException)
             {

@@ -16,9 +16,9 @@ public sealed class SiteStore(AppPaths paths, ISecretProtector protector)
             .ToList();
 
     public void Save(SiteProfile site) =>
-        ProfileFiles.Save(paths.Sites, site.Id, SiteJson.Write(site, withId: true, Suffix, Protect));
+        ProfileFiles.Save(paths.Sites, site.Id, "site", SiteJson.Write(site, withId: true, Suffix, Protect));
 
-    public void Delete(string id) => ProfileFiles.Delete(paths.Sites, id);
+    public void Delete(string id) => ProfileFiles.Delete(paths.Sites, id, "site");
 
     private string Protect(string plain) => plain.Length == 0 ? "" : protector.Protect(plain);
 

@@ -11,7 +11,7 @@ public sealed class HardwareStore(AppPaths paths)
             .ToList();
 
     public void Save(HardwareProfile hardware) =>
-        ProfileFiles.Save(paths.Hardware, hardware.Id, HardwareJson.Write(hardware, withId: true));
+        ProfileFiles.Save(paths.Hardware, hardware.Id, "hardware", HardwareJson.Write(hardware, withId: true));
 
-    public void Delete(string id) => ProfileFiles.Delete(paths.Hardware, id);
+    public void Delete(string id) => ProfileFiles.Delete(paths.Hardware, id, "hardware");
 }
