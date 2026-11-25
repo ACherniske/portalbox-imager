@@ -1,0 +1,68 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace PortalBoxImager.Core.Profiles;
+
+/// <summary>One JSON file per profile, named by id, in one folder; shared by both stores.</summary>
+internal static partial class ProfileFiles
+{
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
+
+    /// <summary>Writes <c>&lt;id&gt;.json.tmp</c>, then moves it over <c>&lt;id&gt;.json</c>.</summary>
+    public static void Save(string dir, string id, JsonObject json)
+    {
+        var path = PathOf(dir, id);
+        Directory.CreateDirectory(dir);
+        var tmp = path + ".tmp";
+        File.WriteAllBytes(tmp, Encoding.UTF8.GetBytes(json.ToJsonString(Indented)));
+        File.Move(tmp, path, overwrite: true);
+    }
+
+    /// <summary>Removes the profile's file; a missing file or folder is not an error.</summary>
+    public static void Delete(string dir, string id)
+    {
+        var path = PathOf(dir, id);
+        if (Directory.Exists(dir))
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>Reads every <c>*.json</c> in <paramref name="dir"/>; a bad file fails the whole list, naming the file.</summary>
+    public static List<T> ReadAll<T>(string dir, string kind, Func<JsonObject, T> read)
+    {
+        var all = new List<T>();
+        if (!Directory.Exists(dir))
+        {
+            return all;
+        }
+
+        foreach (var path in Directory.EnumerateFiles(dir, "*.json"))
+        {
+            try
+            {
+                all.Add(read(JsonRead.Object(JsonNode.Parse(File.ReadAllBytes(path)))));
+            }
+            catch (Exception e) when (JsonRead.IsDamage(e) || e is CryptographicException)
+            {
+                throw new ImagerException(
+                    $"The saved {kind} file {Path.GetFileName(path)} is damaged or was saved by another Windows account.",
+                    $"Delete {path}, then create or import the {kind} again.",
+                    e);
+            }
+        }
+
+        return all;
+    }
+
+    [GeneratedRegex("^[A-Za-z0-9_-]{1,64}$")]
+    private static partial Regex IdPattern();
+
+    private static string PathOf(string dir, string id) =>
+        IdPattern().IsMatch(id)
+            ? Path.Combine(dir, id + ".json")
+            : throw new ArgumentException($"Not a profile id: '{id}'.", nameof(id));
+}
