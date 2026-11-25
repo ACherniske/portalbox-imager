@@ -150,12 +150,32 @@ public sealed class BoxScriptsTests : IDisposable
     }
 
     [Fact]
+    public void WriteFile_LogText_NamesPathAndByteRange_NotThePayload()
+    {
+        var commands = BoxScripts.WriteFile("lib/x.mpy", new byte[5000], 1536).ToList();
+
+        Assert.Equal(
+            [
+                "write /lib/x.mpy bytes 0-1536 of 5000",
+                "write /lib/x.mpy bytes 1536-3072 of 5000",
+                "write /lib/x.mpy bytes 3072-4608 of 5000",
+                "write /lib/x.mpy bytes 4608-5000 of 5000, then rename into place",
+            ],
+            commands.Select(c => c.LogText));
+    }
+
+    [Fact]
     public void WriteFile_Empty_OneCommand()
     {
         var c = Assert.Single(BoxScripts.WriteFile("config/empty.py", ReadOnlyMemory<byte>.Empty));
         Assert.Contains("\"wb\"", c.Code);
         Assert.Contains("os.rename(", c.Code);
+        Assert.Equal("write /config/empty.py bytes 0-0 of 0, then rename into place", c.LogText);
     }
+
+    [Fact]
+    public void OtherCommands_HaveNoLogText() =>
+        Assert.Null(BoxScripts.ReadBox().LogText);
 
     [Fact]
     public void WriteFile_Empty_OnTheBox_WritesEmptyFile()

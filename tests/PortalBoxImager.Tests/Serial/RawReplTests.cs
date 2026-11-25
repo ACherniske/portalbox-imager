@@ -262,6 +262,20 @@ public sealed class RawReplTests : IDisposable
         Assert.DoesNotContain("S3cret-pw", LogFile());
     }
 
+    [Fact]
+    public async Task Exec_WithLogText_LogsItInsteadOfTheCode()
+    {
+        AnswerRaw();
+        AnswerRun("");
+        var cmd = new BoxCommand("x = 'QUJDREVGR0g='") { LogText = "write /lib/x.mpy bytes 0-6 of 6" };
+
+        await repl.ExecAsync(cmd, Timeout, CancellationToken.None);
+
+        Assert.Contains("REPL <<< write /lib/x.mpy bytes 0-6 of 6", LogText);
+        Assert.DoesNotContain("QUJDREVGR0g", LogText);
+        Assert.Contains("x = 'QUJDREVGR0g='", link.Written);
+    }
+
     private string LogFile()
     {
         using var s = new FileStream(Path.Combine(dir, "run.log"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);

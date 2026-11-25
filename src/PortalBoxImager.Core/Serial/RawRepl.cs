@@ -78,7 +78,7 @@ public sealed class RawRepl(ISerialLink link, RunLog log, TimeProvider? time = n
         ct.ThrowIfCancellationRequested();
         foreach (var secret in cmd.Secrets)
             log.AddSecret(secret);
-        log.Write("REPL <<< " + cmd.Code);
+        log.Write("REPL <<< " + (cmd.LogText ?? cmd.Code));
 
         try
         {
