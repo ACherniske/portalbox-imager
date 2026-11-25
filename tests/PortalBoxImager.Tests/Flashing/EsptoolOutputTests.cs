@@ -66,16 +66,29 @@ public class EsptoolOutputTests
 
         Assert.Contains(FlashFailure.PortBusy, lines.Select(EsptoolOutput.Failure).Cast<FlashFailure?>());
         Assert.DoesNotContain(FlashFailure.CannotConnect, lines.Select(EsptoolOutput.Failure).Cast<FlashFailure?>());
-        Assert.DoesNotContain(lines, EsptoolOutput.IsPortMissing);
+        Assert.DoesNotContain(lines, EsptoolOutput.IsPortGone);
     }
 
     [Fact]
-    public void Parse_PortMissingOutput_IsPortMissing()
+    public void Parse_PortMissingOutput_IsPortGone()
     {
         var lines = EsptoolCapture.Lines("port-missing");
 
-        Assert.Contains(lines, EsptoolOutput.IsPortMissing);
+        Assert.Contains(lines, EsptoolOutput.IsPortGone);
         Assert.All(lines, l => Assert.Null(EsptoolOutput.Failure(l)));
+    }
+
+    // pyserial reports a cable pulled mid-run as PermissionError(13) too, but not while opening the port.
+    public const string LostMidWrite =
+        "A serial exception error occurred: ClearCommError failed (PermissionError(13, 'The device does not recognize the command.', None, 22))";
+
+    [Theory]
+    [InlineData(LostMidWrite)]
+    [InlineData("A serial exception error occurred: WriteFile failed (PermissionError(13, 'The device does not recognize the command.', None, 22))")]
+    public void Parse_PermissionErrorAfterOpen_IsPortGoneNotBusy(string line)
+    {
+        Assert.Null(EsptoolOutput.Failure(line));
+        Assert.True(EsptoolOutput.IsPortGone(line));
     }
 
     [Theory]
@@ -84,8 +97,8 @@ public class EsptoolOutputTests
     [InlineData("erase-flash")]
     [InlineData("cannot-connect")]
     [InlineData("port-busy")]
-    public void IsPortMissing_FalseOutsidePortMissing(string capture) =>
-        Assert.DoesNotContain(EsptoolCapture.Lines(capture), EsptoolOutput.IsPortMissing);
+    public void IsPortGone_FalseOutsidePortMissing(string capture) =>
+        Assert.DoesNotContain(EsptoolCapture.Lines(capture), EsptoolOutput.IsPortGone);
 
     [Theory]
     [InlineData("write-flash")]

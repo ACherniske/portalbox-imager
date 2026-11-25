@@ -195,6 +195,16 @@ public sealed class EsptoolFlasherTests : IDisposable
     }
 
     [Fact]
+    public async Task Write_CablePulledMidWrite_IsDisconnectedNotBusy()
+    {
+        runner.Then(2, ["Writing at 0x0001ab49 >   2.8% 32.00kB/1.12MB [2s]", EsptoolOutputTests.LostMidWrite]);
+
+        await Assert.ThrowsAsync<BoxDisconnectedException>(Write);
+
+        Assert.Single(runner.Calls);
+    }
+
+    [Fact]
     public async Task Write_Cancelled_NoRetry()
     {
         runner.ThenThrow(new OperationCanceledException());

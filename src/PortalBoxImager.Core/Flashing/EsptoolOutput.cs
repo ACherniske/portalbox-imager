@@ -22,13 +22,23 @@ public static partial class EsptoolOutput
     {
         if (line.Contains("Failed to connect to ESP32-S3", StringComparison.Ordinal))
             return FlashFailure.CannotConnect;
-        if (line.Contains("PermissionError(13,", StringComparison.Ordinal))
+        if (IsAccessDenied(line) && IsOpening(line))
             return FlashFailure.PortBusy;
         return null;
     }
 
-    /// <summary>The detail line esptool prints when the port does not exist (board unplugged).</summary>
-    public static bool IsPortMissing(string line) => line.Contains("FileNotFoundError(2,", StringComparison.Ordinal);
+    /// <summary>
+    /// The port is gone: it did not exist when esptool opened it (board unplugged), or pyserial lost
+    /// it mid-run, which it reports as access denied outside an open
+    /// (<c>ClearCommError failed (PermissionError(13, ...))</c>).
+    /// </summary>
+    public static bool IsPortGone(string line) =>
+        line.Contains("FileNotFoundError(2,", StringComparison.Ordinal)
+        || (IsAccessDenied(line) && !IsOpening(line));
+
+    private static bool IsAccessDenied(string line) => line.Contains("PermissionError(13,", StringComparison.Ordinal);
+
+    private static bool IsOpening(string line) => line.Contains("could not open port", StringComparison.Ordinal);
 
     /// <summary>esptool read the written flash back and its hash matched.</summary>
     public static bool IsVerified(string line) => line.StartsWith("Hash of data verified", StringComparison.Ordinal);

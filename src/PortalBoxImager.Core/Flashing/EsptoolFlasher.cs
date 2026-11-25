@@ -76,7 +76,7 @@ public sealed class EsptoolFlasher(IProcessRunner runner, string esptoolExe) : I
     private sealed class Outcome
     {
         private FlashFailure? failure;
-        private bool portMissing;
+        private bool portGone;
 
         public int Exit { get; set; }
 
@@ -84,20 +84,20 @@ public sealed class EsptoolFlasher(IProcessRunner runner, string esptoolExe) : I
         public bool Done { get; private set; }
 
         /// <summary>A failure with specific advice, where trying again at a slower speed would not help.</summary>
-        public bool Known => portMissing || failure is not null;
+        public bool Known => portGone || failure is not null;
 
         public void See(string line, IProgress<FlashProgress> progress)
         {
             if (EsptoolOutput.Percent(line) is { } percent)
                 progress.Report(new FlashProgress(FlashProgress.Writing, percent));
             Done |= EsptoolOutput.IsVerified(line) || EsptoolOutput.IsErased(line);
-            portMissing |= EsptoolOutput.IsPortMissing(line);
+            portGone |= EsptoolOutput.IsPortGone(line);
             failure ??= EsptoolOutput.Failure(line);
         }
 
         public ImagerException Error(string port, string otherMessage)
         {
-            if (portMissing)
+            if (portGone)
                 return new BoxDisconnectedException();
             return failure switch
             {
