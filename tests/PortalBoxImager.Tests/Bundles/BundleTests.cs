@@ -32,6 +32,14 @@ public class BundleTests
     }
 
     [Fact]
+    public void Read_KeepsTheBytesItWasReadFrom()
+    {
+        var data = Fixture();
+
+        Assert.Equal(data, Bundle.Read(data).Data.ToArray());
+    }
+
+    [Fact]
     public void Read_RealRelease_HashesMatchFiles()
     {
         var b = Bundle.Read(Fixture());

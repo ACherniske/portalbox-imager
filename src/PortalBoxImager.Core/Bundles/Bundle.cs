@@ -14,9 +14,10 @@ public sealed class Bundle
 
     readonly Dictionary<string, ReadOnlyMemory<byte>> _content;
 
-    Bundle(int format, string mpy, string version, List<BundleFile> files,
+    Bundle(ReadOnlyMemory<byte> data, int format, string mpy, string version, List<BundleFile> files,
         Dictionary<string, ReadOnlyMemory<byte>> content)
     {
+        Data = data;
         Format = format;
         Mpy = mpy;
         Version = version;
@@ -24,6 +25,9 @@ public sealed class Bundle
         Hashes = files.ToDictionary(f => f.Path, f => f.Sha);
         _content = content;
     }
+
+    /// <summary>The bytes the bundle was read from, unchanged (what the release cache stores).</summary>
+    public ReadOnlyMemory<byte> Data { get; }
 
     public int Format { get; }
 
@@ -99,7 +103,7 @@ public sealed class Bundle
         if (at != body.Length)
             throw new BundleException($"bundle has {body.Length - at} extra bytes");
 
-        return new Bundle(format, mpy, version, files, content);
+        return new Bundle(data, format, mpy, version, files, content);
     }
 
     static int Int(JsonElement obj, string name) =>

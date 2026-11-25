@@ -1,0 +1,68 @@
+[
+  {
+    "url": "https://api.github.com/repos/ACherniske/portalbox-firmware/releases/900000002",
+    "id": 900000002,
+    "tag_name": "v0.3.0",
+    "name": "v0.3.0 (draft, synthetic)",
+    "draft": true,
+    "prerelease": false,
+    "created_at": "2026-11-24T10:00:00Z",
+    "published_at": null,
+    "assets": [
+      { "id": 900000022, "name": "portalbox-firmware-esp32s3.bin", "content_type": "application/octet-stream", "size": 1786592 },
+      { "id": 900000021, "name": "portalbox.bundle", "content_type": "application/octet-stream", "size": 88352 }
+    ]
+  },
+  {
+    "url": "https://api.github.com/repos/ACherniske/portalbox-firmware/releases/900000001",
+    "id": 900000001,
+    "tag_name": "v0.3.0-beta1",
+    "name": "v0.3.0-beta1 (prerelease, synthetic)",
+    "draft": false,
+    "prerelease": true,
+    "created_at": "2026-11-24T09:00:00Z",
+    "published_at": "2026-11-24T09:05:00Z",
+    "assets": [
+      { "id": 900000012, "name": "portalbox-firmware-esp32s3.bin", "content_type": "application/octet-stream", "size": 1786592 },
+      { "id": 900000011, "name": "portalbox.bundle", "content_type": "application/octet-stream", "size": 88352 }
+    ]
+  },
+  {
+    "url": "https://api.github.com/repos/ACherniske/portalbox-firmware/releases/263000003",
+    "id": 263000003,
+    "tag_name": "v0.2.0",
+    "name": "v0.2.0",
+    "draft": false,
+    "prerelease": false,
+    "created_at": "2026-11-23T01:10:02Z",
+    "published_at": "2026-11-23T01:14:21Z",
+    "assets": [
+      { "id": 781056226, "name": "portalbox-firmware-esp32s3.bin", "content_type": "application/octet-stream", "size": 1786592 },
+      { "id": 781056225, "name": "portalbox.bundle", "content_type": "application/octet-stream", "size": 88352 }
+    ]
+  },
+  {
+    "url": "https://api.github.com/repos/ACherniske/portalbox-firmware/releases/262900002",
+    "id": 262900002,
+    "tag_name": "v0.2.0-rc1",
+    "name": "v0.2.0-rc1",
+    "draft": false,
+    "prerelease": false,
+    "created_at": "2026-11-22T22:15:10Z",
+    "published_at": "2026-11-22T22:18:44Z",
+    "assets": [
+      { "id": 780643318, "name": "portalbox.bundle", "content_type": "application/octet-stream", "size": 88217 }
+    ]
+  },
+  {
+    "url": "https://api.github.com/repos/ACherniske/portalbox-firmware/releases/258000001",
+    "id": 258000001,
+    "tag_name": "v0.1.0",
+    "name": "v0.1.0",
+    "draft": false,
+    "prerelease": false,
+    "created_at": "2026-11-07T04:20:00Z",
+    "published_at": "2026-11-07T04:21:45Z",
+    "assets": []
+  }
+]
