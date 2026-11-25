@@ -5,7 +5,7 @@ public sealed class HardwareStore(AppPaths paths)
 {
     /// <summary>All saved builds, sorted by name.</summary>
     public IReadOnlyList<HardwareProfile> List() =>
-        ProfileFiles.ReadAll(paths.Hardware, "hardware", o => HardwareJson.Read(o, JsonRead.Str(o, "id")))
+        ProfileFiles.ReadAll(paths.Hardware, "hardware", (o, id) => HardwareJson.Read(o, id))
             .OrderBy(h => h.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(h => h.Id, StringComparer.Ordinal)
             .ToList();

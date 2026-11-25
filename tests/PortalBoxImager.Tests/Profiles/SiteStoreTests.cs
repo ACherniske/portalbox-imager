@@ -166,20 +166,53 @@ public sealed class SiteStoreTests : IDisposable
         store.Save(Samples.Personal with { Id = new string('a', 64) });
     }
 
-    [Fact]
-    public void Store_ListedIdComesFromFile_NotFileName()
+    [Theory]
+    [InlineData("other")]                                    // renamed by hand
+    [InlineData("0f1e2d3c4b5a69788796a5b4c3d2e1f0 - Copy")] // Explorer copy
+    [InlineData("0F1E2D3C4B5A69788796A5B4C3D2E1F0")]         // same id, other case
+    public void Store_IdNotMatchingFileName_ThrowsNamingFile(string fileName)
     {
         store.Save(Samples.Personal);
-        File.Move(FileOf(Samples.Personal.Id), FileOf("other"));
+        File.Copy(FileOf(Samples.Personal.Id), Path.Combine(paths.Sites, "staging.bin"));
+        File.Delete(FileOf(Samples.Personal.Id));
+        File.Move(Path.Combine(paths.Sites, "staging.bin"), Path.Combine(paths.Sites, fileName + ".json"));
 
-        Assert.Equal(Samples.Personal.Id, store.List().Single().Id);
+        var e = Assert.Throws<ImagerException>(() => store.List());
+        Assert.Contains(fileName + ".json", e.Message);
+        Assert.Contains(Path.Combine(paths.Sites, fileName + ".json"), e.NextAction);
+    }
+
+    [Fact]
+    public void Store_CopyBesideOriginal_ThrowsNamingTheCopy()
+    {
+        store.Save(Samples.Personal);
+        File.Copy(FileOf(Samples.Personal.Id), FileOf("site - Copy"));
+
+        var e = Assert.Throws<ImagerException>(() => store.List());
+        Assert.Contains("site - Copy.json", e.Message);
+    }
+
+    [Fact]
+    public void Store_HandEditedBadId_ThrowsNamingFile()
+    {
+        WriteRaw("a b", File.ReadAllText(SavedFile(Samples.Personal with { Id = "x" })).Replace("\"x\"", "\"a b\""));
+
+        var e = Assert.Throws<ImagerException>(() => store.List());
+        Assert.Contains("a b.json", e.Message);
+    }
+
+    private string SavedFile(SiteProfile site)
+    {
+        var scratch = new SiteStore(new AppPaths(Path.Combine(dir, "scratch"), Path.Combine(dir, "scratch-local")), protector);
+        scratch.Save(site);
+        return Path.Combine(dir, "scratch", "sites", site.Id + ".json");
     }
 
     [Theory]
     [InlineData("{")]
     [InlineData("null")]
     [InlineData("[]")]
-    [InlineData("""{"format":2,"id":"x","name":"n","serverUrl":"","wifi":{},"ota":{}}""")]
+    [InlineData("""{"format":2,"id":"broken","name":"n","serverUrl":"","wifi":{},"ota":{}}""")]
     public void Store_DamagedFile_ThrowsNamingFile(string json)
     {
         WriteRaw("broken", json);

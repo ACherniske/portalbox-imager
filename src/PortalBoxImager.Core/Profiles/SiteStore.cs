@@ -10,7 +10,7 @@ public sealed class SiteStore(AppPaths paths, ISecretProtector protector)
 
     /// <summary>All saved sites, sorted by name.</summary>
     public IReadOnlyList<SiteProfile> List() =>
-        ProfileFiles.ReadAll(paths.Sites, "site", o => SiteJson.Read(o, JsonRead.Str(o, "id"), Suffix, Unprotect))
+        ProfileFiles.ReadAll(paths.Sites, "site", (o, id) => SiteJson.Read(o, id, Suffix, Unprotect))
             .OrderBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(s => s.Id, StringComparer.Ordinal)
             .ToList();

@@ -154,9 +154,9 @@ public sealed class HardwareTests : IDisposable
 
     [Theory]
     [InlineData("{")]
-    [InlineData("""{"format":2,"id":"x","name":"n","pins":{},"settings":{}}""")]
+    [InlineData("""{"format":2,"id":"broken","name":"n","pins":{},"settings":{}}""")]
     [InlineData("""{"format":1,"name":"n","pins":{},"settings":{}}""")]
-    [InlineData("""{"format":1,"id":"x","name":"n","pins":{"A":1.5},"settings":{}}""")]
+    [InlineData("""{"format":1,"id":"broken","name":"n","pins":{"A":1.5},"settings":{}}""")]
     public void Hardware_Store_DamagedFile_ThrowsNamingFile(string json)
     {
         Directory.CreateDirectory(paths.Hardware);
@@ -164,5 +164,15 @@ public sealed class HardwareTests : IDisposable
 
         var e = Assert.Throws<ImagerException>(() => store.List());
         Assert.Contains("broken.json", e.Message + e.NextAction);
+    }
+
+    [Fact]
+    public void Hardware_Store_CopyBesideOriginal_ThrowsNamingTheCopy()
+    {
+        store.Save(Samples.Hardware);
+        File.Copy(FileOf(Samples.Hardware.Id), FileOf("hw-1 - Copy"));
+
+        var e = Assert.Throws<ImagerException>(() => store.List());
+        Assert.Contains("hw-1 - Copy.json", e.Message);
     }
 }

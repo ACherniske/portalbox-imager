@@ -31,8 +31,12 @@ internal static partial class ProfileFiles
         }
     }
 
-    /// <summary>Reads every <c>*.json</c> in <paramref name="dir"/>; a bad file fails the whole list, naming the file.</summary>
-    public static List<T> ReadAll<T>(string dir, string kind, Func<JsonObject, T> read)
+    /// <summary>
+    /// Reads every <c>*.json</c> in <paramref name="dir"/>, passing each file's id to <paramref name="read"/>;
+    /// a bad file fails the whole list, naming the file. The id inside a file must equal its file name
+    /// (so an Explorer or OneDrive copy, which the app could never delete, counts as damaged).
+    /// </summary>
+    public static List<T> ReadAll<T>(string dir, string kind, Func<JsonObject, string, T> read)
     {
         var all = new List<T>();
         if (!Directory.Exists(dir))
@@ -44,7 +48,11 @@ internal static partial class ProfileFiles
         {
             try
             {
-                all.Add(read(JsonRead.Object(JsonNode.Parse(File.ReadAllBytes(path)))));
+                var o = JsonRead.Object(JsonNode.Parse(File.ReadAllBytes(path)));
+                var id = Path.GetFileNameWithoutExtension(path);
+                if (!IdPattern().IsMatch(id) || !string.Equals(JsonRead.Str(o, "id"), id, StringComparison.Ordinal))
+                    throw new FormatException($"id inside the file does not match its name {id}");
+                all.Add(read(o, id));
             }
             catch (Exception e) when (JsonRead.IsDamage(e) || e is CryptographicException)
             {
