@@ -13,4 +13,11 @@ public class ArchitectureTests
         var refs = typeof(ImagerException).Assembly.GetReferencedAssemblies().Select(a => a.Name);
         Assert.Empty(refs.Intersect(WpfAssemblies));
     }
+
+    [Fact]
+    public void ViewModels_DoNotReferenceWpf()
+    {
+        var refs = typeof(global::PortalBoxImager.ViewModels.MainViewModel).Assembly.GetReferencedAssemblies().Select(a => a.Name);
+        Assert.Empty(refs.Intersect(WpfAssemblies));
+    }
 }

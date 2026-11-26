@@ -184,7 +184,7 @@ public sealed class UpdatePlanTests : IDisposable
 
         Assert.Equal(ReachBox, outcome.FailedStep);
         Assert.Equal("This box's firmware is too old for v0.2.0.", outcome.Error!.Message);
-        Assert.Equal("Tick Reinstall the firmware too, then press Try again.", outcome.Error.NextAction);
+        Assert.Equal("Press Start over, tick Reinstall the firmware too, then press Update this box.", outcome.Error.NextAction);
         Assert.Equal(0, FileWrites());
     }
 
@@ -215,7 +215,7 @@ public sealed class UpdatePlanTests : IDisposable
 
         Assert.Equal(ReachBox, outcome.FailedStep);
         Assert.Equal("The app on this box will not run on the new firmware.", outcome.Error!.Message);
-        Assert.Equal("Tick Load the app too, then press Try again.", outcome.Error.NextAction);
+        Assert.Equal("Press Start over, tick Load the app too, then press Update this box.", outcome.Error.NextAction);
         Assert.Equal(0, h.Flasher.Writes);
         Assert.Equal(0, FileWrites());
     }
@@ -229,7 +229,7 @@ public sealed class UpdatePlanTests : IDisposable
 
         Assert.Equal(ReachBox, outcome.FailedStep);
         Assert.Equal("This box's firmware is too old for v0.2.0.", outcome.Error!.Message);
-        Assert.Equal("Tick Reinstall the firmware and Load the app, then press Try again.", outcome.Error.NextAction);
+        Assert.Equal("Press Start over, tick Reinstall the firmware and Load the app, then press Update this box.", outcome.Error.NextAction);
     }
 
     [Theory]

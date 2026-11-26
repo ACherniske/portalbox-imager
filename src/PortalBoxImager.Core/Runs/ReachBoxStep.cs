@@ -30,13 +30,13 @@ public sealed class ReachBoxStep : IRunStep
                 throw new ImagerException(
                     $"This box's firmware is too old for {o.Tag}.",
                     o.LoadApp
-                        ? "Tick Reinstall the firmware too, then press Try again."
-                        : "Tick Reinstall the firmware and Load the app, then press Try again.");
+                        ? "Press Start over, tick Reinstall the firmware too, then press Update this box."
+                        : "Press Start over, tick Reinstall the firmware and Load the app, then press Update this box.");
             }
 
             // The app files on the box were built for the old MicroPython, which the new one cannot import.
             if (!o.LoadApp)
-                throw new ImagerException("The app on this box will not run on the new firmware.", "Tick Load the app too, then press Try again.");
+                throw new ImagerException("The app on this box will not run on the new firmware.", "Press Start over, tick Load the app too, then press Update this box.");
         }
 
         if (box.DevMode && !o.DevMode)

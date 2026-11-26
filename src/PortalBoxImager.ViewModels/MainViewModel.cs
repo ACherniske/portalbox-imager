@@ -1,0 +1,276 @@
+using System.Collections.ObjectModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using PortalBoxImager.Core.Profiles;
+using PortalBoxImager.Core.Releases;
+using PortalBoxImager.Core.Runs;
+using PortalBoxImager.Core.Serial;
+using PortalBoxImager.ViewModels.Services;
+
+namespace PortalBoxImager.ViewModels;
+
+/// <summary>
+/// The main screen, and the window's page switcher. <see cref="CurrentPage"/> is this view model
+/// (the choices), a <see cref="RunViewModel"/>, a <see cref="FinishViewModel"/> or a
+/// <see cref="FailureViewModel"/>. Going back to the choices keeps every one of them.
+/// Call <see cref="LoadAsync"/> once after construction, on the UI thread.
+/// </summary>
+public sealed partial class MainViewModel : ObservableObject, IDisposable
+{
+    public const string DevModeTitle = "Turn on dev mode?";
+
+    public const string DevModeText =
+        "Dev mode is for a box on your workbench, not one people use. With dev mode on, the box never installs updates, does not restart itself if it freezes or loses WiFi, and does not roll back a bad update.";
+
+    private readonly SiteStore sites;
+    private readonly HardwareStore hardware;
+    private readonly Core.Runs.Services services;
+    private readonly IDialogService dialogs;
+    private readonly IClipboard clipboard;
+    private readonly IShell shell;
+    private readonly Func<RunOptions, IReadOnlyList<IRunStep>> plan;
+    private int listing;
+    private RunViewModel? run;
+
+    /// <param name="plan">The steps for a run's options; by default the new-box or update plan.</param>
+    public MainViewModel(
+        SiteStore sites, HardwareStore hardware, Core.Runs.Services services,
+        IDialogService dialogs, IClipboard clipboard, IShell shell,
+        Func<RunOptions, IReadOnlyList<IRunStep>>? plan = null)
+    {
+        this.sites = sites;
+        this.hardware = hardware;
+        this.services = services;
+        this.dialogs = dialogs;
+        this.clipboard = clipboard;
+        this.shell = shell;
+        this.plan = plan ?? (o => o.Mode == RunMode.NewBox ? NewBoxPlan.Steps(o) : UpdatePlan.Steps(o));
+        CurrentPage = this;
+        IsNewBox = true;
+        Erase = true;
+        LoadApp = true;
+    }
+
+    [ObservableProperty]
+    public partial object CurrentPage { get; private set; }
+
+    // --- mode
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsUpdate), nameof(MainButtonText))]
+    public partial bool IsNewBox { get; set; }
+
+    public bool IsUpdate
+    {
+        get => !IsNewBox;
+        set => IsNewBox = !value;
+    }
+
+    public string MainButtonText => IsNewBox ? "Set up this box" : "Update this box";
+
+    // --- firmware
+
+    public ObservableCollection<FirmwareChoice> Firmware { get; } = [];
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    [NotifyPropertyChangedFor(nameof(LoadAppLabel))]
+    public partial FirmwareChoice? SelectedFirmware { get; set; }
+
+    /// <summary>Why the Firmware list is short or empty, or null.</summary>
+    [ObservableProperty]
+    public partial string? FirmwareNotice { get; private set; }
+
+    /// <summary>The Firmware list's latest refresh; it starts again whenever the site changes.</summary>
+    public Task FirmwareRefresh { get; private set; } = Task.CompletedTask;
+
+    // --- site and hardware
+
+    public ObservableCollection<SiteProfile> Sites { get; } = [];
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    [NotifyPropertyChangedFor(nameof(ReplaceSiteLabel))]
+    public partial SiteProfile? SelectedSite { get; set; }
+
+    public ObservableCollection<HardwareChoice> Hardware { get; } = [];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ReplaceHardwareLabel))]
+    public partial HardwareChoice? SelectedHardware { get; set; }
+
+    // --- box
+
+    public ObservableCollection<BoxPort> Boxes { get; } = [];
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    public partial BoxPort? SelectedBox { get; set; }
+
+    /// <summary>Why the Box list is empty, or null.</summary>
+    [ObservableProperty]
+    public partial string? BoxNotice { get; private set; }
+
+    // --- options
+
+    [ObservableProperty]
+    public partial bool Erase { get; set; }
+
+    [ObservableProperty]
+    public partial bool DevMode { get; set; }
+
+    [ObservableProperty]
+    public partial bool LoadApp { get; set; }
+
+    [ObservableProperty]
+    public partial bool ReplaceSite { get; set; }
+
+    [ObservableProperty]
+    public partial bool ReplaceHardware { get; set; }
+
+    [ObservableProperty]
+    public partial bool ReinstallFirmware { get; set; }
+
+    public string LoadAppLabel => $"Load the app from {SelectedFirmware?.Tag ?? "the release"} (keeps the box's settings)";
+
+    public string ReplaceSiteLabel => $"Replace the site settings with {SelectedSite?.Name ?? "the site"}";
+
+    public string ReplaceHardwareLabel => $"Replace the hardware settings with {(SelectedHardware ?? HardwareChoice.ReleaseDefaults).Name}";
+
+    /// <summary>Fills the lists and picks the first site, Release defaults, the first box and the latest release.</summary>
+    public async Task LoadAsync()
+    {
+        Sites.Clear();
+        foreach (var site in sites.List())
+            Sites.Add(site);
+        Hardware.Clear();
+        Hardware.Add(HardwareChoice.ReleaseDefaults);
+        foreach (var build in hardware.List())
+            Hardware.Add(new HardwareChoice(build.Name, build));
+        SelectedHardware = HardwareChoice.ReleaseDefaults;
+        RefreshBoxes();
+
+        var first = Sites.FirstOrDefault();
+        if (first is null || first == SelectedSite)
+            FirmwareRefresh = RefreshFirmwareAsync();
+        else
+            SelectedSite = first;
+        await FirmwareRefresh;
+    }
+
+    /// <summary>Lists the boxes again, keeping the chosen one when it is still there.</summary>
+    [RelayCommand]
+    private void RefreshBoxes()
+    {
+        var previous = SelectedBox;
+        var ports = services.Ports.List();
+        Boxes.Clear();
+        foreach (var port in ports)
+            Boxes.Add(port);
+        SelectedBox = (previous is null ? null : PortFinder.Match(ports, previous)) ?? ports.FirstOrDefault();
+        BoxNotice = ports.Count > 0 ? null
+            : services.Ports.NativeUsbOnly
+                ? "The board is plugged into its USB connector. Move the cable to the UART connector, then press Refresh."
+                : "No box found. Plug one in, then press Refresh.";
+    }
+
+    partial void OnSelectedSiteChanged(SiteProfile? value) => FirmwareRefresh = RefreshFirmwareAsync();
+
+    partial void OnDevModeChanged(bool value)
+    {
+        if (value && !dialogs.Confirm(DevModeTitle, DevModeText, "Turn on dev mode", "Cancel"))
+            DevMode = false;
+    }
+
+    private bool CanStart => SelectedFirmware is not null && SelectedSite is not null && SelectedBox is not null;
+
+    [RelayCommand(CanExecute = nameof(CanStart))]
+    private async Task StartAsync()
+    {
+        var options = new RunOptions(
+            IsNewBox ? RunMode.NewBox : RunMode.Update,
+            RepoFor(SelectedSite),
+            SelectedFirmware!.Tag,
+            SelectedSite!,
+            SelectedHardware?.Profile,
+            SelectedBox!,
+            Erase,
+            LoadApp,
+            ReplaceSite,
+            ReplaceHardware,
+            ReinstallFirmware,
+            DevMode);
+        run?.Dispose();
+        run = new RunViewModel(plan(options), options, services);
+        await RunToEndAsync(run);
+    }
+
+    /// <summary>Shows the run until it ends, then its finish or failure page.</summary>
+    private async Task RunToEndAsync(RunViewModel r)
+    {
+        CurrentPage = r;
+        var outcome = await r.RunAsync();
+        if (outcome.Success)
+        {
+            r.CloseLog();
+            var ctx = r.Context;
+            CurrentPage = new FinishViewModel(
+                ctx.Mac, ctx.Startup, ctx.FinalVersion, clipboard, () => CurrentPage = this, () => shell.Open(r.LogPath));
+            return;
+        }
+
+        var step = outcome.FailedStep is { } i ? r.Steps[i].Title : r.CurrentStep;
+        CurrentPage = outcome.Error is { } error
+            ? Failure($"{step} failed", error.Message, error.NextAction)
+            : Failure($"{step} stopped", "The run was cancelled.", $"Press Try again to go on from {step}, or Start over.");
+
+        FailureViewModel Failure(string heading, string message, string next) => new(
+            heading, message, next,
+            () => RunToEndAsync(r),
+            () =>
+            {
+                r.CloseLog();
+                CurrentPage = this;
+            },
+            () => shell.Open(r.LogPath));
+    }
+
+    /// <summary>
+    /// Lists the chosen site's releases. A refresh that a newer one has replaced (the site changed
+    /// meanwhile) is not cancelled, since its answer can already be on the way back; it just
+    /// changes nothing when it ends.
+    /// </summary>
+    private async Task RefreshFirmwareAsync()
+    {
+        var mine = ++listing;
+        var site = SelectedSite;
+        Firmware.Clear();
+        SelectedFirmware = null;
+        FirmwareNotice = "Looking for releases…";
+        try
+        {
+            var token = site is null || site.Ota.Token.Length == 0 ? null : site.Ota.Token;
+            var result = await services.Catalog.ListAsync(RepoFor(site), token, site?.Ota.Enabled ?? false, CancellationToken.None);
+            if (mine != listing)
+                return;
+            for (var i = 0; i < result.Tags.Count; i++)
+                Firmware.Add(new FirmwareChoice(result.Tags[i], Latest: i == 0 && !result.FromCache));
+            SelectedFirmware = Firmware.FirstOrDefault();
+            FirmwareNotice = result.Notice;
+        }
+        catch (GitHubException e) when (mine == listing)
+        {
+            FirmwareNotice = $"{e.Message} {e.NextAction}";
+        }
+        catch (GitHubException)
+        {
+            // A newer refresh took over; its answer is the one shown.
+        }
+    }
+
+    /// <summary>The site's update repository, or the firmware's home one.</summary>
+    private static RepoRef RepoFor(SiteProfile? site) =>
+        site is not null && RepoRef.TryParse(site.Ota.Repository, out var repo) ? repo : RepoRef.Default;
+
+    public void Dispose() => run?.Dispose();
+}
