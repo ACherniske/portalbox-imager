@@ -271,6 +271,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    // --- about
+
+    [RelayCommand]
+    private void About() => dialogs.About(new AboutViewModel(shell));
+
     // --- site and hardware editors
 
     [RelayCommand]

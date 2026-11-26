@@ -67,6 +67,8 @@ public sealed class DialogService : IDialogService
         }
     }
 
+    public void About(AboutViewModel about) => new AboutDialog { Owner = Owner(), DataContext = about }.ShowDialog();
+
     private static bool Show(string title, string text, string confirm, string cancel)
     {
         var dialog = new ConfirmDialog { Owner = Owner() };

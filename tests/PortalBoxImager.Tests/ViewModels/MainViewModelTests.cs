@@ -539,6 +539,21 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Equal("aabbccddeeff", h.Clipboard.Text);
     }
 
+    // --- about
+
+    [Fact]
+    public async Task About_ShowsThisBuildsAbout()
+    {
+        var vm = await h.LoadedAsync();
+
+        vm.AboutCommand.Execute(null);
+
+        var about = Assert.Single(h.Dialogs.Abouts);
+        Assert.StartsWith("1.0.0", about.Version);
+        about.OpenCommand.Execute(about.SourceUrl);
+        Assert.Equal([about.SourceUrl], h.Shell.Opened);
+    }
+
     // --- logs
 
     private string Stamp => h.Run.Time.GetLocalNow().ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);

@@ -32,7 +32,14 @@
                 </ContentControl>
             </StatusBarItem>
             <StatusBarItem HorizontalAlignment="Right" Margin="0,0,5,0">
-                <TextBlock Text="{Binding SelectedBox.PortName}" FontSize="11" />
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{Binding SelectedBox.PortName}" FontSize="11" />
+                    <TextBlock FontSize="11" Margin="12,0,0,0">
+                        <Hyperlink Command="{Binding AboutCommand}" ToolTip="Version, license and source">
+                            <Run Text="About" />
+                        </Hyperlink>
+                    </TextBlock>
+                </StackPanel>
             </StatusBarItem>
         </StatusBar>
 

@@ -26,4 +26,7 @@ public interface IDialogService
 
     /// <summary>Shows the editor's window until it asks to close (<see cref="EditorViewModel.CloseRequested"/>).</summary>
     void Edit(EditorViewModel editor);
+
+    /// <summary>Shows the About dialog until the person closes it.</summary>
+    void About(AboutViewModel about);
 }

@@ -39,6 +39,8 @@ public sealed class FakeDialogService : IDialogService
 
     public List<EditorViewModel> Edits { get; } = [];
 
+    public List<AboutViewModel> Abouts { get; } = [];
+
     /// <summary>What the person does in an editor window before it closes.</summary>
     public Action<EditorViewModel>? OnEdit { get; set; }
 
@@ -81,6 +83,8 @@ public sealed class FakeDialogService : IDialogService
         Edits.Add(editor);
         OnEdit?.Invoke(editor);
     }
+
+    public void About(AboutViewModel about) => Abouts.Add(about);
 
     private static string? Next(Queue<string?> answers, string what) =>
         answers.Count > 0 ? answers.Dequeue() : throw new InvalidOperationException("Unexpected dialog: " + what);
