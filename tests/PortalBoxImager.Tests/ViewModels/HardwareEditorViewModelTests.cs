@@ -48,6 +48,20 @@ public sealed class HardwareEditorViewModelTests : IDisposable
     }
 
     [Fact]
+    public void ForkDefaultsThatFailTheChecks_DoNotBlockSave_OrShareAPin()
+    {
+        var vm = Editor(
+            pins: "SPI_LED_BAUD = const(8000000)\nSPARE_PIN = const(-1)\nOTHER_PIN = const(-1)\n",
+            settings: "RETRY_MS = const(-1)\n");
+
+        vm.Name = "Fork board";
+
+        Assert.Empty(vm.Errors);
+        Assert.True(vm.SaveCommand.CanExecute(null));
+        Assert.All(vm.Pins, r => Assert.Null(r.Note));
+    }
+
+    [Fact]
     public void ReadOnlyRows_NotEditable()
     {
         var vm = Editor(pins: "PINS = [1, 2]\n", settings: "SOMETHING = None\n");
@@ -358,6 +372,40 @@ public sealed class HardwareEditorViewModelTests : IDisposable
             ("Delete Rev C board?", "This removes the hardware build from this PC. Boxes already set up keep their settings.", "Delete", "Cancel"),
             Assert.Single(h.Dialogs.Confirms));
     }
+
+    [Fact]
+    public void Save_FileInUse_ShowsWhy_AndStaysOpen()
+    {
+        h.Hardware.Save(Build());
+        var vm = Editor(Build());
+        using var held = Lock(BuildFile);
+
+        vm.SaveCommand.Execute(null);
+
+        Assert.Equal(
+            ("Save Failed", $"Cannot save the hardware file hw-1.json. Close any program that has {BuildFile} open and check there is free disk space, then try again."),
+            Assert.Single(h.Dialogs.Informs));
+        Assert.Equal((null, false), (vm.SavedId, closed));
+    }
+
+    [Fact]
+    public void Delete_FileInUse_ShowsWhy_AndStaysOpen()
+    {
+        h.Hardware.Save(Build());
+        var vm = Editor(Build());
+        using var held = Lock(BuildFile);
+
+        vm.DeleteCommand.Execute(null);
+
+        Assert.Equal(
+            ("Delete Failed", $"Cannot delete the hardware file hw-1.json. Close any program that has {BuildFile} open, then try again."),
+            Assert.Single(h.Dialogs.Informs));
+        Assert.Equal((false, false), (vm.Deleted, closed));
+    }
+
+    private string BuildFile => Path.Combine(h.Run.Paths.Hardware, "hw-1.json");
+
+    private static FileStream Lock(string path) => new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
 
     [Fact]
     public void Delete_Cancelled_KeepsIt()

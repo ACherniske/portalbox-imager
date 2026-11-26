@@ -55,6 +55,13 @@ public sealed partial class NetshWifi(IProcessRunner runner) : IPcWifi
             note = note is null ? bandNote : $"{note} {bandNote}";
         }
 
+        // netsh writes in the console's code page, not UTF-8: past plain ASCII the name may be wrong.
+        if (ssid.Any(c => c > '~'))
+        {
+            const string nameNote = "Check the network name: Windows can garble letters like é when it shares them.";
+            note = note is null ? nameNote : $"{nameNote} {note}";
+        }
+
         return new PcWifiReading(ssid, security, note);
     }
 

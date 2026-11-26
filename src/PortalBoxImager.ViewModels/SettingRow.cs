@@ -63,8 +63,9 @@ public sealed partial class SettingRow : ObservableObject
     [NotifyPropertyChangedFor(nameof(Error), nameof(HasError), nameof(Override), nameof(IsChanged), nameof(Pin))]
     public partial string Value { get; set; } = "";
 
-    /// <summary>A pin row's valid GPIO, or null (not a pin, not used, or not valid).</summary>
-    public long? Pin => display.Kind == DisplayKind.Pin && Parse().Value is SettingValue.Int i ? i.Value : null;
+    /// <summary>A pin row's GPIO on the board's header, or null (not a pin, not used, not valid, or a release value off the header).</summary>
+    public long? Pin =>
+        display.Kind == DisplayKind.Pin && Parse().Value is SettingValue.Int i && BoardPins.IsOnHeader(i.Value) ? i.Value : null;
 
     /// <summary>What else uses this pin, set by the editor; null when nothing does.</summary>
     [ObservableProperty]
@@ -137,8 +138,15 @@ public sealed partial class SettingRow : ObservableObject
         }
     }
 
+    /// <summary>
+    /// The row's value, or why it is not a valid one. A pin or time showing the release's own value
+    /// is that value, even when it would fail the check (a fork's <c>const(-1)</c> or a baud rate
+    /// named like a pin): the release chose it, so it never blocks Save.
+    /// </summary>
     private (SettingValue? Value, string? Error) Parse()
     {
+        if (ShowsDefault())
+            return (setting.Default, null);
         switch (display.Kind)
         {
             case DisplayKind.Toggle:
@@ -170,6 +178,20 @@ public sealed partial class SettingRow : ObservableObject
                 return (new SettingValue.Int((long)inFileUnit), null);
             default:
                 return (null, null);
+        }
+    }
+
+    private bool ShowsDefault()
+    {
+        switch (display.Kind)
+        {
+            case DisplayKind.Pin:
+                return Value.Trim() == (setting.Default is null ? "" : Text(setting.Default));
+            case DisplayKind.Duration:
+                var (amount, unit) = LargestUnit(IntOf(setting.Default));
+                return Unit == unit && Amount.Trim() == amount.ToString(CultureInfo.InvariantCulture);
+            default:
+                return false;
         }
     }
 

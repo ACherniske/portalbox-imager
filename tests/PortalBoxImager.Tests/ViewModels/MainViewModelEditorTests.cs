@@ -305,4 +305,77 @@ public sealed class MainViewModelEditorTests : IDisposable
             Assert.Single(h.Dialogs.Informs));
         Assert.Empty(h.Hardware.List());
     }
+
+    // --- store failures are told, not crashes
+
+    [Fact]
+    public async Task ImportSite_CannotSave_ShowsWhy_ListUnchanged()
+    {
+        var vm = await h.LoadedAsync();
+        Directory.Delete(h.Run.Paths.Sites, recursive: true);
+        File.WriteAllText(h.Run.Paths.Sites, "");
+        h.Dialogs.OpenFileAnswers.Enqueue(ExportedSite("right passphrase"));
+        h.Dialogs.PassphraseAnswers.Enqueue("right passphrase");
+
+        vm.ImportSiteCommand.Execute(null);
+
+        var (title, text) = Assert.Single(h.Dialogs.Informs);
+        Assert.Equal("Import Location", title);
+        Assert.StartsWith("Cannot save the location file ", text);
+        Assert.Equal([AppHarness.Site.Id], vm.Sites.Select(s => s.Id));
+    }
+
+    [Fact]
+    public async Task NewSite_SavedButTheListCannotBeRead_ShowsWhy()
+    {
+        var vm = await h.LoadedAsync();
+        var held = new List<FileStream>();
+        h.Dialogs.OnEdit = e =>
+        {
+            FillAndSave(e);
+            held.Add(new FileStream(Path.Combine(h.Run.Paths.Sites, AppHarness.Site.Id + ".json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None));
+        };
+
+        try
+        {
+            vm.NewSiteCommand.Execute(null);
+        }
+        finally
+        {
+            held.ForEach(f => f.Dispose());
+        }
+
+        var (title, text) = Assert.Single(h.Dialogs.Informs);
+        Assert.Equal("Locations", title);
+        Assert.StartsWith($"Cannot read the saved location file {AppHarness.Site.Id}.json.", text);
+    }
+
+    [Fact]
+    public async Task NewHardware_SavedButTheListCannotBeRead_ShowsWhy()
+    {
+        h.Hardware.Save(Samples.Hardware);
+        var vm = await h.LoadedAsync();
+        var held = new List<FileStream>();
+        h.Dialogs.OnEdit = e =>
+        {
+            var build = Assert.IsType<HardwareEditorViewModel>(e);
+            build.Name = "Second board";
+            build.SaveCommand.Execute(null);
+            held.Add(new FileStream(Path.Combine(h.Run.Paths.Hardware, Samples.Hardware.Id + ".json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None));
+        };
+
+        try
+        {
+            await vm.NewHardwareCommand.ExecuteAsync(null);
+        }
+        finally
+        {
+            held.ForEach(f => f.Dispose());
+        }
+
+        var (title, text) = Assert.Single(h.Dialogs.Informs);
+        Assert.Equal("Hardware Builds", title);
+        Assert.StartsWith($"Cannot read the saved hardware file {Samples.Hardware.Id}.json.", text);
+        Assert.Same(HardwareChoice.ReleaseDefaults, vm.SelectedHardware);
+    }
 }

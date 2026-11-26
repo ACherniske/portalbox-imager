@@ -123,6 +123,30 @@ public sealed class NetshWifiTests
             reading);
     }
 
+    // netsh prints in the console's code page, so a name like "Café" can arrive garbled.
+    [Theory]
+    [InlineData("Caf�")]
+    [InlineData("Café")]
+    [InlineData("Caf‚")]
+    public async Task NameBeyondPlainAscii_AddsACheckNote(string ssid)
+    {
+        var reading = await Read(new FakeProcessRunner().Then(0, Interfaces("WPA2-Personal", ssid: ssid)));
+
+        Assert.Equal(
+            new PcWifiReading(ssid, WifiSecurity.Wpa2Personal, "Check the network name: Windows can garble letters like é when it shares them."),
+            reading);
+    }
+
+    [Fact]
+    public async Task NameBeyondPlainAscii_NoteComesFirst()
+    {
+        var reading = await Read(new FakeProcessRunner().Then(0, Interfaces("WPA2-Personal", ssid: "Café", band: "5 GHz")));
+
+        Assert.Equal(
+            "Check the network name: Windows can garble letters like é when it shares them. This PC is on 5 GHz; a box uses 2.4 GHz only, so check the network runs on 2.4 GHz too.",
+            reading.Note);
+    }
+
     [Fact]
     public async Task TwoInterfaces_TakesTheConnectedOne()
     {

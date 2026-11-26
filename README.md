@@ -25,7 +25,7 @@ Locations are saved for your Windows account only. Another account, or another P
 
 ## Set Up a New Box
 
-1. Plug the box into the PC with a USB cable.
+1. Plug a USB cable into the board's **UART** connector (not the one marked USB) and into the PC. On the wrong one the app says to move the cable.
 2. Pick **Set Up Box**, then the **Location**, the **Firmware** release, the **Hardware** build and the **Box** (its COM port; **Refresh** if it is not listed).
 3. Leave **Erase First (Recommended)** ticked. Tick **Dev Mode** only for a box on your workbench: with it on, the box never installs updates and does not restart itself if it freezes.
 4. Press **Set Up Box**. The steps are **Download**, **Erase**, **Install Firmware**, **Load App**, **Write Settings** and **Check Startup**. The **Activity Log** shows what happens; **Copy** copies it.

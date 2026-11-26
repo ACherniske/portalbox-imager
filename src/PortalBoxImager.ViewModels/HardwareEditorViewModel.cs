@@ -103,7 +103,8 @@ public sealed partial class HardwareEditorViewModel : EditorViewModel
     [RelayCommand(CanExecute = nameof(CanSave))]
     private void Save()
     {
-        store.Save(ToProfile());
+        if (!Stored("Save Failed", () => store.Save(ToProfile())))
+            return;
         SavedId = id;
         Close();
     }

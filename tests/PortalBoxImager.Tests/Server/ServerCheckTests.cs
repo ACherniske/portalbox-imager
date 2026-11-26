@@ -1,3 +1,4 @@
+using System.Security.Cryptography.X509Certificates;
 using PortalBoxImager.Core.Server;
 
 namespace PortalBoxImager.Tests.Server;
@@ -23,6 +24,38 @@ public sealed class ServerCheckTests
 
         Assert.Equal(ServerCheckResult.Unreachable, result);
         Assert.StartsWith("Could not reach 127.0.0.1: ", detail, StringComparison.Ordinal);
+    }
+
+    // The box does not follow redirects, so the portal's own certificate is the one that counts.
+    [Theory]
+    [InlineData(false, true, ServerCheckResult.WrongRoot)]
+    [InlineData(true, false, ServerCheckResult.Ok)]
+    public async Task Redirect_JudgesThePortal_NotWhereItSends(bool portalTrusted, bool targetTrusted, ServerCheckResult expected)
+    {
+        using var trusted = TestCerts.Root("Trusted Root");
+        using var other = TestCerts.Root("Other Root");
+        using var portalCert = TestCerts.Issue(portalTrusted ? trusted : other, "portal", isCa: false);
+        using var targetCert = TestCerts.Issue(targetTrusted ? trusted : other, "sso", isCa: false);
+        await using var target = new TlsServer(targetCert, "HTTP/1.1 200 OK\r\n");
+        await using var portal = new TlsServer(portalCert, $"HTTP/1.1 302 Found\r\nLocation: {target.Url}\r\n");
+        using var publicRoot = X509CertificateLoader.LoadCertificate(trusted.RawData);
+
+        var (result, _) = await ServerCheck.CheckAsync(portal.Url, [publicRoot], TestContext.Current.CancellationToken);
+
+        Assert.Equal(expected, result);
+    }
+
+    [Fact]
+    public async Task NoRedirect_TrustedChain_Ok()
+    {
+        using var trusted = TestCerts.Root("Trusted Root");
+        using var portalCert = TestCerts.Issue(trusted, "portal", isCa: false);
+        await using var portal = new TlsServer(portalCert, "HTTP/1.1 200 OK\r\n");
+        using var publicRoot = X509CertificateLoader.LoadCertificate(trusted.RawData);
+
+        var (result, detail) = await ServerCheck.CheckAsync(portal.Url, [publicRoot], TestContext.Current.CancellationToken);
+
+        Assert.Equal((ServerCheckResult.Ok, ServerCheck.OkDetail), (result, detail));
     }
 
     [Fact]

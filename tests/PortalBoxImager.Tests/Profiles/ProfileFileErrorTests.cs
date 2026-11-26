@@ -34,7 +34,7 @@ public sealed class ProfileFileErrorTests : IDisposable
 
         var e = Assert.Throws<ImagerException>(() => sites.List());
 
-        Assert.Equal($"Cannot read the saved site file {Samples.Personal.Id}.json.", e.Message);
+        Assert.Equal($"Cannot read the saved location file {Samples.Personal.Id}.json.", e.Message);
         Assert.Equal($"Close any program that has {SiteFile} open, then try again.", e.NextAction);
         Assert.IsType<IOException>(e.InnerException, exactMatch: false);
     }
@@ -47,7 +47,7 @@ public sealed class ProfileFileErrorTests : IDisposable
 
         var e = Assert.Throws<ImagerException>(() => sites.Save(Samples.Personal with { Name = "Renamed" }));
 
-        Assert.Equal($"Cannot save the site file {Samples.Personal.Id}.json.", e.Message);
+        Assert.Equal($"Cannot save the location file {Samples.Personal.Id}.json.", e.Message);
         Assert.Equal($"Close any program that has {SiteFile} open and check there is free disk space, then try again.", e.NextAction);
     }
 
@@ -59,7 +59,7 @@ public sealed class ProfileFileErrorTests : IDisposable
 
         var e = Assert.Throws<ImagerException>(() => sites.Delete(Samples.Personal.Id));
 
-        Assert.Equal($"Cannot delete the site file {Samples.Personal.Id}.json.", e.Message);
+        Assert.Equal($"Cannot delete the location file {Samples.Personal.Id}.json.", e.Message);
         Assert.Equal($"Close any program that has {SiteFile} open, then try again.", e.NextAction);
     }
 

@@ -250,6 +250,29 @@ public sealed class MainViewModelTests : IDisposable
         return vm;
     }
 
+    // A slow download for the hardware editor must not let a run start under the editor it then opens.
+    [Fact]
+    public async Task HardwareEditor_WhileGettingTheRelease_StartAndTheOtherEditorWait()
+    {
+        h.Sites.Save(AppHarness.Site);
+        h.Hardware.Save(Samples.Hardware);
+        var gated = new GatedHttpHandler(h.Run.GitHub.Handler);
+        using var vm = WithGatedGitHub(gated);
+        await vm.LoadAsync().WaitAsync(Held, TestContext.Current.CancellationToken);
+        vm.SelectedHardware = vm.Hardware[1];
+        gated.HoldPrefix = "/";
+        h.Dialogs.OnEdit = e => e.CancelCommand.Execute(null);
+
+        var editing = vm.EditHardwareCommand.ExecuteAsync(null);
+
+        Assert.False(vm.StartCommand.CanExecute(null));
+        Assert.False(vm.NewHardwareCommand.CanExecute(null));
+        gated.Release();
+        await editing.WaitAsync(Held, TestContext.Current.CancellationToken);
+        Assert.True(vm.StartCommand.CanExecute(null));
+        Assert.True(vm.NewHardwareCommand.CanExecute(null));
+    }
+
     [Fact]
     public async Task Firmware_ALateFailureForAnEarlierSite_IsIgnored()
     {
@@ -327,6 +350,22 @@ public sealed class MainViewModelTests : IDisposable
     }
 
     // --- runs
+
+    [Fact]
+    public async Task Run_LogCannotBeCreated_ShowsWhy_AndStaysOnTheChoices()
+    {
+        h.Steps = _ => [Finishes()];
+        var vm = await h.LoadedAsync();
+        Directory.CreateDirectory(Path.GetDirectoryName(h.Run.Paths.Logs)!);
+        File.WriteAllText(h.Run.Paths.Logs, "");
+
+        await vm.StartCommand.ExecuteAsync(null);
+
+        var (title, text) = Assert.Single(h.Dialogs.Informs);
+        Assert.Equal("Set Up Box", title);
+        Assert.StartsWith($"Cannot create the run's log in {h.Run.Paths.Logs}. Check you can write to that folder, then press Set Up Box again.", text);
+        Assert.Same(vm, vm.CurrentPage);
+    }
 
     [Fact]
     public async Task Run_PassesTheChoicesToThePlan()
@@ -444,6 +483,64 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Equal("Download Stopped", failure.Heading);
         Assert.Equal("The run was cancelled.", failure.Message);
         Assert.Equal("Press Try Again to go on from Download, or Start Over.", failure.NextAction);
+    }
+
+    // --- closing the window
+
+    private static ScriptedStep Endless(Action? stopped = null) => new("Download", async (_, ct) =>
+    {
+        try
+        {
+            await Task.Delay(Timeout.Infinite, ct);
+        }
+        finally
+        {
+            await Task.Yield();
+            stopped?.Invoke();
+        }
+    });
+
+    [Fact]
+    public async Task Close_NoRun_ClosesWithoutAsking()
+    {
+        var vm = await h.LoadedAsync();
+
+        Assert.True(await vm.CloseAsync());
+        Assert.Empty(h.Dialogs.Confirms);
+    }
+
+    [Fact]
+    public async Task Close_WhileRunning_Declined_KeepsRunning()
+    {
+        h.Steps = _ => [Endless()];
+        var vm = await h.LoadedAsync();
+        var running = vm.StartCommand.ExecuteAsync(null);
+        h.Dialogs.ConfirmAnswer = false;
+
+        Assert.False(await vm.CloseAsync());
+
+        var (title, _, confirm, cancel) = Assert.Single(h.Dialogs.Confirms);
+        Assert.Equal(("Stop The Run?", "Stop And Close", "Keep Running"), (title, confirm, cancel));
+        var page = Assert.IsType<RunViewModel>(vm.CurrentPage);
+        Assert.True(page.IsRunning);
+        page.CancelCommand.Execute(null);
+        await running.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+    }
+
+    // esptool is killed when its step sees the cancel; the window waits for that before it goes.
+    [Fact]
+    public async Task Close_WhileRunning_Confirmed_WaitsForTheStepToStop()
+    {
+        var stopped = false;
+        h.Steps = _ => [Endless(() => stopped = true)];
+        var vm = await h.LoadedAsync();
+        var running = vm.StartCommand.ExecuteAsync(null);
+
+        var close = await vm.CloseAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+
+        Assert.True(close);
+        Assert.True(stopped);
+        await running.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
     }
 
     [Fact]

@@ -115,6 +115,17 @@ public sealed class SettingRowTests
         Assert.Null(row.Error);
     }
 
+    // The release's own number in another unit is another time, not the release's value.
+    [Fact]
+    public void Duration_DefaultNumberInAnotherUnit_IsAChange()
+    {
+        var row = Row("GRACE_TIMEOUT_MS = const(30000)");
+
+        row.Unit = "min";
+
+        Assert.Equal(("30", new SettingValue.Int(1_800_000)), (row.Amount, row.Override));
+    }
+
     [Fact]
     public void Duration_SavedValue_ShownInItsLargestUnit()
     {
@@ -175,6 +186,50 @@ public sealed class SettingRowTests
         row.Value = value;
 
         Assert.Equal((error, null, null), (row.Error, row.Pin, row.Override));
+    }
+
+    // A fork's own value is never the person's mistake: it passes, and is not a pin for the notes.
+    [Theory]
+    [InlineData("SPI_LED_BAUD = const(8000000)")]
+    [InlineData("SPARE_PIN = const(-1)")]
+    public void Pin_ReleaseDefaultThatFailsTheCheck_IsNoError(string line)
+    {
+        var row = Pin(line);
+
+        Assert.Equal((null, null, false, null), (row.Error, row.Override, row.IsChanged, row.Pin));
+    }
+
+    [Fact]
+    public void Pin_ReleaseDefaultThatFailsTheCheck_TypedBack_IsNoError()
+    {
+        var row = Pin("SPI_LED_BAUD = const(8000000)");
+
+        row.Value = "5";
+        row.Value = " 8000000 ";
+
+        Assert.Equal((null, null), (row.Error, row.Override));
+    }
+
+    [Fact]
+    public void Pin_ReleaseDefaultThatFailsTheCheck_OtherValueTyped_IsChecked()
+    {
+        var row = Pin("SPI_LED_BAUD = const(8000000)");
+
+        row.Value = "4000000";
+
+        Assert.Equal("Not a DevKitC-1 pin; use 0–21 or 35–48.", row.Error);
+    }
+
+    [Fact]
+    public void Duration_ReleaseDefaultThatFailsTheCheck_IsNoError_ButTypedValuesAre()
+    {
+        var row = Row("RETRY_MS = const(-1)");
+
+        Assert.Equal((null, null), (row.Error, row.Override));
+
+        row.Amount = "-2";
+
+        Assert.Equal("Enter a number.", row.Error);
     }
 
     [Fact]

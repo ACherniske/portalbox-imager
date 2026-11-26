@@ -33,6 +33,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly Func<RunOptions, IReadOnlyList<IRunStep>> plan;
     private int listing;
     private RunViewModel? run;
+    private Task<RunOutcome>? runEnd;
+    private bool gettingRelease;
 
     /// <param name="plan">The steps for a run's options; by default the new-box or update plan.</param>
     public MainViewModel(
@@ -186,7 +188,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             DevMode = false;
     }
 
-    private bool CanStart => SelectedFirmware is not null && SelectedSite is not null && SelectedBox is not null;
+    private bool CanStart => SelectedFirmware is not null && SelectedSite is not null && SelectedBox is not null && !gettingRelease;
 
     [RelayCommand(CanExecute = nameof(CanStart))]
     private async Task StartAsync()
@@ -205,7 +207,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ReinstallFirmware,
             DevMode);
         run?.Dispose();
-        run = new RunViewModel(plan(options), options, services, clipboard);
+        run = null;
+        try
+        {
+            run = new RunViewModel(plan(options), options, services, clipboard);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            dialogs.Inform(MainButtonText,
+                $"Cannot create the run's log in {services.Paths.Logs}. Check you can write to that folder, then press {MainButtonText} again.");
+            return;
+        }
+
         await RunToEndAsync(run);
     }
 
@@ -213,7 +226,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private async Task RunToEndAsync(RunViewModel r)
     {
         CurrentPage = r;
-        var outcome = await r.RunAsync();
+        var outcome = await (runEnd = r.RunAsync());
         if (outcome.Success)
         {
             r.CloseLog();
@@ -316,15 +329,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 if (!dialogs.Confirm(title, $"{e.Message} {e.NextAction}", "Try Again", "Cancel"))
                     return;
             }
+            catch (ImagerException e)
+            {
+                dialogs.Inform(title, $"{e.Message} {e.NextAction}");
+                return;
+            }
         }
     }
 
-    private bool HasRelease => SelectedFirmware is not null;
+    private bool HasRelease => SelectedFirmware is not null && !gettingRelease;
 
     [RelayCommand(CanExecute = nameof(HasRelease))]
     private Task NewHardwareAsync() => OpenHardwareEditorAsync(null);
 
-    private bool CanEditHardware => SelectedFirmware is not null && SelectedHardware?.Profile is not null;
+    private bool CanEditHardware => SelectedFirmware is not null && SelectedHardware?.Profile is not null && !gettingRelease;
 
     [RelayCommand(CanExecute = nameof(CanEditHardware))]
     private Task EditHardwareAsync() => OpenHardwareEditorAsync(SelectedHardware!.Profile);
@@ -336,6 +354,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var site = SelectedSite;
         HardwareNotice = $"Getting {tag}'s settings…";
         ReleaseFiles files;
+        SetGettingRelease(true);
         try
         {
             files = await services.Catalog.GetAsync(RepoFor(site), tag, TokenFor(site), null, CancellationToken.None);
@@ -345,12 +364,25 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             HardwareNotice = $"Could not get {tag}'s settings: {e.Message} {e.NextAction}";
             return;
         }
+        finally
+        {
+            SetGettingRelease(false);
+        }
 
         HardwareNotice = null;
         var editor = new HardwareEditorViewModel(build, tag, files.PinsPy, files.SettingsPy, hardware, dialogs);
         dialogs.Edit(editor);
         if (editor.SavedId is not null || editor.Deleted)
             ReloadHardware(editor.SavedId);
+    }
+
+    /// <summary>While a release is fetched for an editor, nothing else starts: no run, no second editor.</summary>
+    private void SetGettingRelease(bool value)
+    {
+        gettingRelease = value;
+        StartCommand.NotifyCanExecuteChanged();
+        NewHardwareCommand.NotifyCanExecuteChanged();
+        EditHardwareCommand.NotifyCanExecuteChanged();
     }
 
     [RelayCommand]
@@ -386,24 +418,45 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Lists the sites again and picks <paramref name="select"/>, or the first when it is gone or null.</summary>
+    /// <summary>
+    /// Lists the sites again and picks <paramref name="select"/>, or the first when it is gone or null.
+    /// A saved file that cannot be read is shown, and the list stays as it was.
+    /// </summary>
     private void ReloadSites(string? select)
     {
-        var list = sites.List();
+        if (Listed("Locations", sites.List) is not { } list)
+            return;
         Sites.Clear();
         foreach (var site in list)
             Sites.Add(site);
         SelectedSite = list.FirstOrDefault(s => s.Id == select) ?? list.FirstOrDefault();
     }
 
-    /// <summary>Lists the builds again and picks <paramref name="select"/>, or Release defaults when it is gone or null.</summary>
+    /// <summary>
+    /// Lists the builds again and picks <paramref name="select"/>, or Release defaults when it is gone or null.
+    /// A saved file that cannot be read is shown, and only Release defaults is listed.
+    /// </summary>
     private void ReloadHardware(string? select)
     {
         Hardware.Clear();
         Hardware.Add(HardwareChoice.ReleaseDefaults);
-        foreach (var build in hardware.List())
+        foreach (var build in Listed("Hardware Builds", hardware.List) ?? [])
             Hardware.Add(new HardwareChoice(build.Name, build));
         SelectedHardware = Hardware.FirstOrDefault(c => select is not null && c.Profile?.Id == select) ?? HardwareChoice.ReleaseDefaults;
+    }
+
+    /// <summary>The store's list, or null after showing why a saved file could not be read.</summary>
+    private IReadOnlyList<T>? Listed<T>(string title, Func<IReadOnlyList<T>> list)
+    {
+        try
+        {
+            return list();
+        }
+        catch (ImagerException e)
+        {
+            dialogs.Inform(title, $"{e.Message} {e.NextAction}");
+            return null;
+        }
     }
 
     private static string? TokenFor(SiteProfile? site) => site is null || site.Ota.Token.Length == 0 ? null : site.Ota.Token;
@@ -411,6 +464,33 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>The location's update repository, or the firmware's home one.</summary>
     private static RepoRef RepoFor(SiteProfile? site) =>
         site is not null && RepoRef.TryParse(site.Ota.Repository, out var repo) ? repo : RepoRef.Default;
+
+    /// <summary>
+    /// Whether the window may close. During a run it asks first; on yes it cancels the run and
+    /// waits (up to 10 s) for the running step to stop, so esptool is not left writing to the box.
+    /// </summary>
+    public async Task<bool> CloseAsync()
+    {
+        if (run is not { IsRunning: true } r || runEnd is not { } end)
+            return true;
+        if (!dialogs.Confirm(
+                "Stop The Run?",
+                "Closing now stops the run partway. Run it again on this box afterward.",
+                "Stop And Close",
+                "Keep Running"))
+            return false;
+        r.CancelCommand.Execute(null);
+        try
+        {
+            await end.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        catch (TimeoutException)
+        {
+            // A step that ignores the cancel must not keep the window open for ever.
+        }
+
+        return true;
+    }
 
     public void Dispose() => run?.Dispose();
 }

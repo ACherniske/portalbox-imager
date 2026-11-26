@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using PortalBoxImager.Core;
 using PortalBoxImager.ViewModels.Services;
 
 namespace PortalBoxImager.ViewModels;
@@ -31,7 +32,7 @@ public abstract partial class EditorViewModel(IDialogService dialogs) : Observab
 
     protected void Close() => CloseRequested?.Invoke(this, EventArgs.Empty);
 
-    /// <summary>Asks first; on yes runs <paramref name="delete"/> and closes.</summary>
+    /// <summary>Asks first; on yes runs <paramref name="delete"/> and closes, or stays open when it fails.</summary>
     protected void DeleteAfterAsking(string name, string what, Action delete)
     {
         if (!Dialogs.Confirm(
@@ -40,9 +41,25 @@ public abstract partial class EditorViewModel(IDialogService dialogs) : Observab
                 "Delete",
                 "Cancel"))
             return;
-        delete();
+        if (!Stored("Delete Failed", delete))
+            return;
         Deleted = true;
         Close();
+    }
+
+    /// <summary>Runs a store change; a file that cannot be written is shown under <paramref name="title"/>, and false returned.</summary>
+    protected bool Stored(string title, Action change)
+    {
+        try
+        {
+            change();
+            return true;
+        }
+        catch (ImagerException e)
+        {
+            Dialogs.Inform(title, $"{e.Message} {e.NextAction}");
+            return false;
+        }
     }
 
     /// <summary>Asks where to save, then writes <paramref name="content"/> there; a failure is shown, not thrown.</summary>

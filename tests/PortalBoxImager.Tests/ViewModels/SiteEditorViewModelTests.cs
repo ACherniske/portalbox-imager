@@ -485,6 +485,41 @@ public sealed class SiteEditorViewModelTests : IDisposable
             shown);
     }
 
+    // A file another program holds (OneDrive, antivirus) is told, not a crash; the editor stays open.
+    [Fact]
+    public void Save_FileInUse_ShowsWhy_AndStaysOpen()
+    {
+        h.Sites.Save(Samples.Personal);
+        var vm = Editor(Samples.Personal);
+        using var held = Lock(SiteFile);
+
+        vm.SaveCommand.Execute(null);
+
+        Assert.Equal(
+            ("Save Failed", $"Cannot save the location file {Samples.Personal.Id}.json. Close any program that has {SiteFile} open and check there is free disk space, then try again."),
+            Assert.Single(h.Dialogs.Informs));
+        Assert.Equal((null, false), (vm.SavedId, closed));
+    }
+
+    [Fact]
+    public void Delete_FileInUse_ShowsWhy_AndStaysOpen()
+    {
+        h.Sites.Save(Samples.Personal);
+        var vm = Editor(Samples.Personal);
+        using var held = Lock(SiteFile);
+
+        vm.DeleteCommand.Execute(null);
+
+        Assert.Equal(
+            ("Delete Failed", $"Cannot delete the location file {Samples.Personal.Id}.json. Close any program that has {SiteFile} open, then try again."),
+            Assert.Single(h.Dialogs.Informs));
+        Assert.Equal((false, false), (vm.Deleted, closed));
+    }
+
+    private string SiteFile => Path.Combine(h.Run.Paths.Sites, Samples.Personal.Id + ".json");
+
+    private static FileStream Lock(string path) => new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
     [Fact]
     public void Delete_Cancelled_KeepsIt()
     {

@@ -20,6 +20,22 @@ public static class ServerCheck
 
     public static async Task<(ServerCheckResult Result, string Detail)> CheckAsync(string url, CancellationToken ct)
     {
+        var roots = RootCheck.EmbeddedRoots();
+        try
+        {
+            return await CheckAsync(url, roots, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            foreach (var root in roots)
+                root.Dispose();
+        }
+    }
+
+    /// <summary>As the Test button, with <paramref name="roots"/> as the roots a box trusts (the caller disposes them).</summary>
+    public static async Task<(ServerCheckResult Result, string Detail)> CheckAsync(
+        string url, X509Certificate2Collection roots, CancellationToken ct)
+    {
         if (!SiteProfile.IsHttpsAddress(url))
             return (ServerCheckResult.NotHttps, NotHttpsDetail);
 
@@ -28,6 +44,8 @@ public static class ServerCheck
         var sent = new X509Certificate2Collection();
         using var handler = new HttpClientHandler
         {
+            // The box does not follow redirects: only the portal's own certificate counts.
+            AllowAutoRedirect = false,
             ServerCertificateCustomValidationCallback = (_, cert, chain, _) =>
             {
                 // Copies: the handshake's own objects are disposed after the callback.
@@ -63,7 +81,6 @@ public static class ServerCheck
             return (ServerCheckResult.Unreachable, $"Could not reach {uri.Host}: {failure ?? "it sent no certificate."}");
         }
 
-        var roots = RootCheck.EmbeddedRoots();
         try
         {
             return RootCheck.EndsAtTrustedRoot(leaf, sent, roots)
@@ -73,8 +90,6 @@ public static class ServerCheck
         finally
         {
             Dispose(leaf, sent);
-            foreach (var root in roots)
-                root.Dispose();
         }
     }
 

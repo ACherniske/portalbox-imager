@@ -63,7 +63,7 @@
                     </ProgressBar.Style>
                 </ProgressBar>
                 <Button Grid.Row="0" Grid.Column="1" Content="Cancel" Command="{Binding CancelCommand}"
-                        Margin="8,0,0,0" IsCancel="True" />
+                        Margin="8,0,0,0" />
                 <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding Status}" Margin="0,6,0,2" TextWrapping="Wrap" />
             </Grid>
         </GroupBox>
