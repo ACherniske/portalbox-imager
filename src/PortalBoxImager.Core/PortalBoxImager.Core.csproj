@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.15" />
+    <PackageReference Include="System.IO.Ports" Version="10.0.15" />
+    <PackageReference Include="System.Management" Version="10.0.15" />
+  </ItemGroup>
+
+  <!-- Pinned esptool, fetched by tools\fetch-esptool.ps1 (never committed). The SHA-256 values
+       must match EsptoolInstaller.ExeSha256 and LicenseSha256. -->
+  <PropertyGroup>
+    <EsptoolDir>$(MSBuildThisFileDirectory)..\..\third_party\esptool\</EsptoolDir>
+    <EsptoolExeSha256>7a4fc0b651197d8034dab52db1468ebf5c009d8e754306e59c7de0aa47767914</EsptoolExeSha256>
+    <EsptoolLicenseSha256>498d32907f132c2cd7d3ae269f304aed87156293f63e724b83d9f62ed787d55a</EsptoolLicenseSha256>
+    <EsptoolFetchHint>Run: powershell -ExecutionPolicy Bypass -File tools\fetch-esptool.ps1</EsptoolFetchHint>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="$(EsptoolDir)esptool.exe" LogicalName="esptool.exe" Condition="Exists('$(EsptoolDir)esptool.exe')" />
+    <EmbeddedResource Include="$(EsptoolDir)LICENSE" LogicalName="esptool.LICENSE" Condition="Exists('$(EsptoolDir)LICENSE')" />
+  </ItemGroup>
+
+  <!-- The two roots every box trusts, copied from portalbox-firmware v0.2.0 src/certs/github_roots.pem. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Server\Resources\github_roots.pem" LogicalName="github_roots.pem" />
+  </ItemGroup>
+
+  <Target Name="CheckEsptool" BeforeTargets="BeforeBuild">
+    <Error Condition="!Exists('$(EsptoolDir)esptool.exe') Or !Exists('$(EsptoolDir)LICENSE')"
+           Text="esptool is missing from third_party\esptool\. $(EsptoolFetchHint)" />
+    <GetFileHash Files="$(EsptoolDir)esptool.exe" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Hash" PropertyName="EsptoolExeActual" />
+    </GetFileHash>
+    <GetFileHash Files="$(EsptoolDir)LICENSE" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Hash" PropertyName="EsptoolLicenseActual" />
+    </GetFileHash>
+    <Error Condition="'$(EsptoolExeActual.ToLowerInvariant())' != '$(EsptoolExeSha256)'"
+           Text="third_party\esptool\esptool.exe is not the pinned v5.6.0 (SHA-256 $(EsptoolExeActual)). $(EsptoolFetchHint)" />
+    <Error Condition="'$(EsptoolLicenseActual.ToLowerInvariant())' != '$(EsptoolLicenseSha256)'"
+           Text="third_party\esptool\LICENSE is not the pinned v5.6.0 license (SHA-256 $(EsptoolLicenseActual)). $(EsptoolFetchHint)" />
+  </Target>
+
+</Project>

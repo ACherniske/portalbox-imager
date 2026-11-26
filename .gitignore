@@ -9,6 +9,9 @@ obj/
 .vscode/
 .idea/
 
+# Published exe (dotnet publish ... -o artifacts/)
+artifacts/
+
 # Test results
 TestResults/
 

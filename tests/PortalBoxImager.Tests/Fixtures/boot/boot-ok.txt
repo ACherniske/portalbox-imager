@@ -1,0 +1,106 @@
+ESP-ROM:esp32s3-20210327
+Build:Mar 27 2021
+rst:0x1 (POWERON),boot:0x9 (SPI_FAST_FLASH_BOOT)
+SPIWP:0xee
+mode:DIO, clock div:1
+load:0x3fce2820,len:0xeac
+load:0x403c8700,len:0xc28
+load:0x403cb700,len:0x2ff8
+entry 0x403c88ac
+E (308) quad_psram: PSRAM chip is not connected, or wrong PSRAM line mode
+E (308) esp_psram: PSRAM enabled but initialization failed. Bailing out.
+E cpu_start: Failed to init external RAM; continuing without it.
+E (315) quad_psram: PSRAM chip is not connected, or wrong PSRAM line mode
+E (321) esp_psram: PSRAM enabled but initialization failed. Bailing out.
+
+[BOOT] PortalBox bootloader starting...
+[BOOT] Hold BOOT button for safe mode...
+[BOOT] DEV MODE: watchdog and OTA off
+[BOOT] Launching system manager...
+
+============================================================
+PortalBox Firmware - System Startup
+============================================================
+MicroPython: 3.4.0; MicroPython e244d80c25 on 2026-11-23
+Platform: esp32
+============================================================
+[Device] Initializing hardware components...
+[Device] SPI bus 1 initialized
+[Device] SPI bus 2 initialized
+[Device] Buzzer disabled in settings
+[Device] Relay controller initialized
+[LED] Initialized with driver: DotStar
+[Device] LED controller initialized
+[RFID] Initialized MFRC522
+[Device] RFID reader initialized
+[Device] Button initialized
+[Device] Hardware initialization complete
+[SYSTEM] Loading WiFi configuration...
+[SYSTEM] Configuration loaded:
+  SSID: ExampleNet
+[SYSTEM] Decrypting WiFi password...
+[SYSTEM] Password decrypted successfully
+[SYSTEM] Initializing WiFi manager...
+[WiFi] Manager initialized
+[SYSTEM] Connecting to WiFi...
+[WiFi] Attempt 1/3
+[WiFi] Initializing interface...
+[WiFi] Deactivating interface...
+[WiFi] Activating interface...
+[WiFi] Clock was behind; set to floor (2026, 11, 23)
+[WiFi] connect, ram 97692/57344
+[WiFi] Strongest AP: 00:11:22:33:44:66
+[WiFi] Connecting to ExampleNet (WPA2-PSK)...
+[WiFi] Connection initiated
+[WiFi] Waiting for connection...
+[WiFi] [0.0s] Status: CONNECTING
+[WiFi] [2.0s] Status: WRONG_PASSWORD
+[WiFi] Connected successfully!
+[WiFi] IP: 192.0.2.72
+[WiFi] Gateway: 192.0.2.1
+[WiFi] Time synchronized with NTP
+
+============================================================
+WIFI CONNECTION SUCCESSFUL
+============================================================
+SSID: ExampleNet
+Network Type: WPA2-PSK
+IP Address: 192.0.2.72
+Gateway: 192.0.2.1
+DNS: 192.0.2.53
+============================================================
+Storage: 6.0 MB total, 872 KB used, 5.1 MB free (85% free)
+
+============================================================
+STORAGE INFO
+============================================================
+Total: 6.0 MB
+Used:  872.0 KB
+Free:  5.1 MB
+============================================================
+[SYSTEM] OTA: off
+
+[SYSTEM] Launching main application...
+
+
+============================================================
+PortalBox Firmware - Main Application
+============================================================
+[APP] Initializing application...
+
+=== Hardware Status ===
+  LED: OK
+  Relay: OFF
+  RELAY: OK
+  RFID: OK
+  BUTTON: OK
+  BUZZER: FAILED
+=====================
+
+[APP] Server startup report: ok
+[APP] Application initialization complete
+[Device] Running startup sequence...
+[Device] Startup sequence complete
+[APP] Starting FSM...
+[FSM] Starting main loop
+[APP] Healthy: crash count cleared

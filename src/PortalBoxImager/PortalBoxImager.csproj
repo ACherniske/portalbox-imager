@@ -1,0 +1,24 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+
+  <!-- dotnet publish makes one self-contained exe for 64-bit Windows: staff PCs need no .NET.
+       WPF's native DLLs go inside it too, and the whole is compressed (80 MB instead of 155 MB,
+       about 0.1 s slower to start). Builds (and tests) are untouched. -->
+  <PropertyGroup Condition="'$(_IsPublishing)' == 'true'">
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PortalBoxImager.Core\PortalBoxImager.Core.csproj" />
+    <ProjectReference Include="..\PortalBoxImager.ViewModels\PortalBoxImager.ViewModels.csproj" />
+  </ItemGroup>
+
+</Project>
