@@ -18,7 +18,7 @@ namespace PortalBoxImager.ViewModels;
 /// </summary>
 public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
-    public const string DevModeTitle = "Turn on dev mode?";
+    public const string DevModeTitle = "Turn On Dev Mode?";
 
     public const string DevModeText =
         "Dev mode is for a box on your workbench, not one people use. With dev mode on, the box never installs updates, does not restart itself if it freezes or loses WiFi, and does not roll back a bad update.";
@@ -69,7 +69,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         set => IsNewBox = !value;
     }
 
-    public string MainButtonText => IsNewBox ? "Set up this box" : "Update this box";
+    public string MainButtonText => IsNewBox ? "Set Up Box" : "Update Box";
 
     // --- firmware
 
@@ -139,11 +139,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial bool ReinstallFirmware { get; set; }
 
-    public string LoadAppLabel => $"Load the app from {SelectedFirmware?.Tag ?? "the release"} (keeps the box's settings)";
+    public string LoadAppLabel => SelectedFirmware is { } f ? $"Load App {f.Tag}" : "Load App";
 
-    public string ReplaceSiteLabel => $"Replace the location settings with {SelectedSite?.Name ?? "the location"}";
+    public string ReplaceSiteLabel => SelectedSite is { } s ? $"Replace Location Settings ({s.Name})" : "Replace Location Settings";
 
-    public string ReplaceHardwareLabel => $"Replace the hardware settings with {(SelectedHardware ?? HardwareChoice.ReleaseDefaults).Name}";
+    public string ReplaceHardwareLabel => $"Replace Hardware Settings ({(SelectedHardware ?? HardwareChoice.ReleaseDefaults).Name})";
 
     /// <summary>Fills the lists and picks the first site, Release defaults, the first box and the latest release.</summary>
     public async Task LoadAsync()
@@ -182,7 +182,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     partial void OnDevModeChanged(bool value)
     {
-        if (value && !dialogs.Confirm(DevModeTitle, DevModeText, "Turn on dev mode", "Cancel"))
+        if (value && !dialogs.Confirm(DevModeTitle, DevModeText, "Turn On Dev Mode", "Cancel"))
             DevMode = false;
     }
 
@@ -225,8 +225,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         var step = outcome.FailedStep is { } i ? r.Steps[i].Title : r.CurrentStep;
         CurrentPage = outcome.Error is { } error
-            ? Failure($"{step} failed", error.Message, error.NextAction)
-            : Failure($"{step} stopped", "The run was cancelled.", $"Press Try again to go on from {step}, or Start over.");
+            ? Failure($"{step} Failed", error.Message, error.NextAction)
+            : Failure($"{step} Stopped", "The run was cancelled.", $"Press Try Again to go on from {step}, or Start Over.");
 
         FailureViewModel Failure(string heading, string message, string next) => new(
             heading, message, next,
@@ -293,7 +293,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void ImportSite()
     {
-        const string title = "Import location";
+        const string title = "Import Location";
         var path = dialogs.OpenFile(title, SiteEditorViewModel.FileFilter);
         if (path is null || ReadFile(title, path) is not { } file)
             return;
@@ -308,7 +308,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
             catch (WrongPassphraseException e)
             {
-                if (!dialogs.Confirm(title, $"{e.Message} {e.NextAction}", "Try again", "Cancel"))
+                if (!dialogs.Confirm(title, $"{e.Message} {e.NextAction}", "Try Again", "Cancel"))
                     return;
             }
         }
@@ -351,7 +351,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void ImportHardware()
     {
-        const string title = "Import hardware build";
+        const string title = "Import Hardware Build";
         var path = dialogs.OpenFile(title, HardwareEditorViewModel.FileFilter);
         if (path is null || ReadFile(title, path) is not { } file)
             return;

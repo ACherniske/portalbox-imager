@@ -45,7 +45,7 @@ public sealed class SiteEditorViewModelTests : IDisposable
     {
         var vm = Editor();
 
-        Assert.Equal("New location", vm.Title);
+        Assert.Equal("New Location", vm.Title);
         Assert.Equal(WifiSecurity.Wpa2Personal, vm.Security);
         Assert.True(vm.UpdatesEnabled);
         Assert.Equal("ACherniske/portalbox-firmware", vm.Repository);
@@ -60,10 +60,10 @@ public sealed class SiteEditorViewModelTests : IDisposable
     {
         Assert.Equal(
             [
-                (WifiSecurity.Wpa2Personal, "WPA2 personal"),
-                (WifiSecurity.Wpa3Personal, "WPA3 personal"),
-                (WifiSecurity.Peap, "WPA2-Enterprise, PEAP"),
-                (WifiSecurity.Ttls, "WPA2-Enterprise, EAP-TTLS"),
+                (WifiSecurity.Wpa2Personal, "WPA2-Personal"),
+                (WifiSecurity.Wpa3Personal, "WPA3-Personal"),
+                (WifiSecurity.Peap, "WPA2-Enterprise (PEAP)"),
+                (WifiSecurity.Ttls, "WPA2-Enterprise (EAP-TTLS)"),
             ],
             SiteEditorViewModel.SecurityChoices.Select(c => (c.Value, c.Label)));
     }
@@ -148,7 +148,7 @@ public sealed class SiteEditorViewModelTests : IDisposable
 
         vm.Password = "short";
 
-        Assert.Equal(["A WPA2 personal password must be 8 to 63 characters."], vm.Errors);
+        Assert.Equal(["A WPA2-Personal password must be 8 to 63 characters."], vm.Errors);
         Assert.True(vm.HasErrors);
         Assert.False(vm.SaveCommand.CanExecute(null));
         Assert.False(vm.ExportCommand.CanExecute(null));
@@ -367,7 +367,7 @@ public sealed class SiteEditorViewModelTests : IDisposable
         Assert.Equal($"Example Campus CA, valid until {Ca.NotAfter:yyyy-MM-dd}", vm.CaCertText);
         Assert.DoesNotContain("Choose the network's CA certificate.", vm.Errors);
         Assert.Equal(
-            ("Choose the CA certificate", "Certificates (*.pem;*.crt;*.cer)|*.pem;*.crt;*.cer|All files (*.*)|*.*"),
+            ("Choose CA Certificate", "Certificates (*.pem;*.crt;*.cer)|*.pem;*.crt;*.cer|All files (*.*)|*.*"),
             Assert.Single(h.Dialogs.OpenFiles));
     }
 
@@ -410,7 +410,7 @@ public sealed class SiteEditorViewModelTests : IDisposable
         vm.ExportCommand.Execute(null);
 
         var asked = Assert.Single(h.Dialogs.Passphrases);
-        Assert.Equal("Export location", asked.Title);
+        Assert.Equal("Export Location", asked.Title);
         Assert.Equal(
             "Choose a passphrase of at least 8 characters. The file holds the WiFi password and update token; whoever imports it needs this passphrase.",
             asked.Text);
@@ -444,7 +444,7 @@ public sealed class SiteEditorViewModelTests : IDisposable
 
         vm.ExportCommand.Execute(null);
 
-        Assert.Equal(("Export location", "Portal Box location (*.pbloc)|*.pbloc", "Lab_ North_South.pbloc"), Assert.Single(h.Dialogs.SaveFiles));
+        Assert.Equal(("Export Location", "Portal Box location (*.pbloc)|*.pbloc", "Lab_ North_South.pbloc"), Assert.Single(h.Dialogs.SaveFiles));
         var read = SiteExport.Read(File.ReadAllBytes(path), "correct horse");
         Assert.Equal(("Lab: North/South", "S3cret-pw"), (read.Name, read.Wifi.Password));
         Assert.Equal($"Exported to {path}", vm.Notice);
@@ -462,7 +462,7 @@ public sealed class SiteEditorViewModelTests : IDisposable
         vm.ExportCommand.Execute(null);
 
         var shown = Assert.Single(h.Dialogs.Informs);
-        Assert.Equal("Export failed", shown.Title);
+        Assert.Equal("Export Failed", shown.Title);
         Assert.StartsWith("The file could not be written: ", shown.Text, StringComparison.Ordinal);
     }
 

@@ -8,11 +8,11 @@
     <DockPanel>
         <StatusBar DockPanel.Dock="Bottom" Height="30" Background="#E9ECEF">
             <StatusBarItem Margin="5,0,0,0">
-                <!-- What the current page is doing, in a word or two. -->
+                <!-- What the current page is doing, in a word or two; nothing on the main page. -->
                 <ContentControl Content="{Binding CurrentPage}" Focusable="False">
                     <ContentControl.Resources>
                         <DataTemplate DataType="{x:Type vm:MainViewModel}">
-                            <TextBlock Text="Ready" FontSize="11" />
+                            <TextBlock />
                         </DataTemplate>
                         <DataTemplate DataType="{x:Type vm:RunViewModel}">
                             <TextBlock x:Name="State" Text="Running" FontSize="11" />

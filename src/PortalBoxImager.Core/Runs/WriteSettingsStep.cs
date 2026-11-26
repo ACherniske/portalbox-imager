@@ -20,12 +20,12 @@ public sealed partial class WriteSettingsStep(bool site, bool hardware) : IRunSt
 {
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
-    public string Title => "Write settings";
+    public string Title => "Write Settings";
 
     public async Task RunAsync(RunContext ctx, CancellationToken ct)
     {
         var o = ctx.Options;
-        var release = ctx.Release ?? throw new InvalidOperationException("Write settings runs after Download.");
+        var release = ctx.Release ?? throw new InvalidOperationException("Write Settings runs after Download.");
         var repl = await ctx.Session.ReplAsync(ct);
         var box = await BoxCalls.ReadBoxAsync(repl, ct);
 
@@ -99,7 +99,7 @@ public sealed partial class WriteSettingsStep(bool site, bool hardware) : IRunSt
     {
         var line = output.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("@@", StringComparison.Ordinal));
         if (line is null || !MacPattern().IsMatch(line[2..]))
-            throw new ImagerException("The box did not answer as expected.", "Press Try again.");
+            throw new ImagerException("The box did not answer as expected.", "Press Try Again.");
         return line[2..];
     }
 

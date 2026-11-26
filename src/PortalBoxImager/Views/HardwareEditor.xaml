@@ -178,7 +178,7 @@
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Setting" Binding="{Binding Label}" IsReadOnly="True" Width="2*" ElementStyle="{StaticResource SettingName}" />
                         <DataGridTemplateColumn Header="Value" Width="2*" CellTemplate="{StaticResource ValueCell}" />
-                        <DataGridTextColumn Header="Release default" Binding="{Binding Default}" IsReadOnly="True" Width="*" ElementStyle="{StaticResource DefaultText}" />
+                        <DataGridTextColumn Header="Release Default" Binding="{Binding Default}" IsReadOnly="True" Width="*" ElementStyle="{StaticResource DefaultText}" />
                         <DataGridTextColumn Header="Note" Binding="{Binding Note}" IsReadOnly="True" Width="2*" ElementStyle="{StaticResource NoteCell}" />
                     </DataGrid.Columns>
                 </DataGrid>
@@ -188,7 +188,7 @@
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Setting" Binding="{Binding Label}" IsReadOnly="True" Width="2*" ElementStyle="{StaticResource SettingName}" />
                         <DataGridTemplateColumn Header="Value" Width="2*" CellTemplate="{StaticResource ValueCell}" />
-                        <DataGridTextColumn Header="Release default" Binding="{Binding Default}" IsReadOnly="True" Width="*" ElementStyle="{StaticResource DefaultText}" />
+                        <DataGridTextColumn Header="Release Default" Binding="{Binding Default}" IsReadOnly="True" Width="*" ElementStyle="{StaticResource DefaultText}" />
                     </DataGrid.Columns>
                 </DataGrid>
             </TabItem>
@@ -206,7 +206,7 @@
                 <Button Content="Delete" Command="{Binding DeleteCommand}" Margin="0,0,6,0" />
                 <Button Content="Export…" Command="{Binding ExportCommand}" Margin="0,0,6,0"
                         ToolTip="Save this build to a file for another PC" />
-                <Button Content="Reset all to release defaults" Command="{Binding ResetAllCommand}" />
+                <Button Content="Reset All" Command="{Binding ResetAllCommand}" ToolTip="Put every pin and setting back to the release default" />
             </StackPanel>
             <TextBlock Grid.Column="1" Text="{Binding Notice}" Style="{StaticResource NoteText}" Margin="8,0" VerticalAlignment="Center"
                        TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding Notice}" />

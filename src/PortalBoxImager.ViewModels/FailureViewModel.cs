@@ -9,7 +9,7 @@ namespace PortalBoxImager.ViewModels;
 public sealed partial class FailureViewModel(
     string heading, string message, string nextAction, Func<Task> tryAgain, Action startOver, Action openLog)
 {
-    /// <summary>"&lt;step&gt; failed", or "&lt;step&gt; stopped" after Cancel.</summary>
+    /// <summary>""&lt;step&gt; failed", or "&lt;step&gt; stopped" after Cancel.lt;step"&lt;step&gt; failed", or "&lt;step&gt; stopped" after Cancel.gt; Failed", or ""&lt;step&gt; failed", or "&lt;step&gt; stopped" after Cancel.lt;step"&lt;step&gt; failed", or "&lt;step&gt; stopped" after Cancel.gt; Stopped" after Cancel.</summary>
     public string Heading { get; } = heading;
 
     public string Message { get; } = message;

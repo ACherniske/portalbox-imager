@@ -4,9 +4,9 @@ namespace PortalBoxImager.Core.Runs;
 public static class UpdatePlan
 {
     /// <summary>
-    /// Download, Reach the box, Install firmware (only when ticked; never erases, then checks the
-    /// box runs it), Load app (only when ticked), Write settings (site and hardware as ticked; missing
-    /// pins and settings always; dev mode as decided), Check startup.
+    /// Download, Reach Box, Install Firmware (only when ticked; never erases, then checks the
+    /// box runs it), Load App (only when ticked), Write Settings (site and hardware as ticked; missing
+    /// pins and settings always; dev mode as decided), Check Startup.
     /// </summary>
     public static IReadOnlyList<IRunStep> Steps(RunOptions o)
     {

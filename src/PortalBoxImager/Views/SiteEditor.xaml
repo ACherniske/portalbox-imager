@@ -83,9 +83,9 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
-                                <TextBlock Text="Network name:" Style="{StaticResource FieldLabel}" />
+                                <TextBlock Text="Network Name:" Style="{StaticResource FieldLabel}" />
                                 <TextBox Grid.Column="1" Margin="0,0,0,6" Text="{Binding Ssid, UpdateSourceTrigger=PropertyChanged}" />
-                                <Button Grid.Column="2" Content="Use this PC's WiFi" Style="{StaticResource SideButton}" VerticalAlignment="Top"
+                                <Button Grid.Column="2" Content="Use This PC's WiFi" Style="{StaticResource SideButton}" VerticalAlignment="Top"
                                         Command="{Binding UsePcWifiCommand}"
                                         ToolTip="Fill in the network name and security from the WiFi this PC is on (never the password)" />
 
@@ -104,7 +104,7 @@
                             </Grid>
                         </GroupBox>
 
-                        <GroupBox Header="Enterprise sign-in" Visibility="{Binding IsEnterprise, Converter={StaticResource BoolToVis}}">
+                        <GroupBox Header="Enterprise Sign-In" Visibility="{Binding IsEnterprise, Converter={StaticResource BoolToVis}}">
                             <Grid Margin="0,4,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
@@ -129,7 +129,7 @@
                                 <behaviors:SecretBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,0,0,6"
                                              Secret="{Binding Password, UpdateSourceTrigger=PropertyChanged}" />
 
-                                <TextBlock Grid.Row="3" Text="CA certificate:" Style="{StaticResource FieldLabel}" />
+                                <TextBlock Grid.Row="3" Text="CA Certificate:" Style="{StaticResource FieldLabel}" />
                                 <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CaCertText}" VerticalAlignment="Center"
                                            TextTrimming="CharacterEllipsis" Margin="0,0,0,6" ToolTip="{Binding CaCertText}" />
                                 <Button Grid.Row="3" Grid.Column="2" Content="Choose…" Style="{StaticResource SideButton}" Margin="6,0,0,6"
@@ -168,7 +168,7 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
-                                <CheckBox Grid.ColumnSpan="2" Content="Boxes install new releases by themselves" Margin="0,0,0,8"
+                                <CheckBox Grid.ColumnSpan="2" Content="Automatic Updates" ToolTip="Boxes install new releases by themselves" Margin="0,0,0,8"
                                           IsChecked="{Binding UpdatesEnabled}" />
 
                                 <TextBlock Grid.Row="1" Text="Repository:" Style="{StaticResource FieldLabel}" />
@@ -184,7 +184,7 @@
 
                         <Expander Header="Advanced" Margin="0,0,0,4">
                             <StackPanel Margin="8,6,0,0">
-                                <TextBlock Text="Paths an update leaves alone, one per line:" Margin="0,0,0,4" />
+                                <TextBlock Text="Kept Paths:" Margin="0,0,0,4" ToolTip="Paths an update leaves alone, one per line" />
                                 <TextBox Height="80" Padding="4,2" VerticalContentAlignment="Top" AcceptsReturn="True"
                                          VerticalScrollBarVisibility="Auto" FontFamily="Consolas"
                                          Text="{Binding IgnoreText, UpdateSourceTrigger=PropertyChanged}" />

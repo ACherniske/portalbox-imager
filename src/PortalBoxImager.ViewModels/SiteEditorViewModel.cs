@@ -68,13 +68,13 @@ public sealed partial class SiteEditorViewModel : EditorViewModel
 
     public static IReadOnlyList<SecurityChoice> SecurityChoices { get; } =
     [
-        new(WifiSecurity.Wpa2Personal, "WPA2 personal"),
-        new(WifiSecurity.Wpa3Personal, "WPA3 personal"),
-        new(WifiSecurity.Peap, "WPA2-Enterprise, PEAP"),
-        new(WifiSecurity.Ttls, "WPA2-Enterprise, EAP-TTLS"),
+        new(WifiSecurity.Wpa2Personal, "WPA2-Personal"),
+        new(WifiSecurity.Wpa3Personal, "WPA3-Personal"),
+        new(WifiSecurity.Peap, "WPA2-Enterprise (PEAP)"),
+        new(WifiSecurity.Ttls, "WPA2-Enterprise (EAP-TTLS)"),
     ];
 
-    public override string Title => original is null ? "New location" : $"Edit {original.Name}";
+    public override string Title => original is null ? "New Location" : $"Edit {original.Name}";
 
     // --- Server tab
 
@@ -237,7 +237,7 @@ public sealed partial class SiteEditorViewModel : EditorViewModel
     [RelayCommand]
     private void ChooseCaCert()
     {
-        var path = Dialogs.OpenFile("Choose the CA certificate", CertFilter);
+        var path = Dialogs.OpenFile("Choose CA Certificate", CertFilter);
         if (path is null)
             return;
         try
@@ -273,7 +273,7 @@ public sealed partial class SiteEditorViewModel : EditorViewModel
     [RelayCommand(CanExecute = nameof(CanSave))]
     private void Export()
     {
-        const string title = "Export location";
+        const string title = "Export Location";
         var passphrase = Dialogs.Passphrase(
             title,
             "Choose a passphrase of at least 8 characters. The file holds the WiFi password and update token; whoever imports it needs this passphrase.",

@@ -4,4 +4,4 @@ namespace PortalBoxImager.Core.Serial;
 public sealed class NoReplException()
     : ImagerException(
         "The box did not stop for the installer.",
-        "Unplug the box, hold its button, plug it back in, keep holding for 5 seconds, release, then press Try again.");
+        "Unplug the box, hold its button, plug it back in, keep holding for 5 seconds, release, then press Try Again.");

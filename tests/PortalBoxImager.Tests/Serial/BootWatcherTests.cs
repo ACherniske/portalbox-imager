@@ -81,7 +81,7 @@ public class BootWatcherTests
         var e = await Assert.ThrowsAsync<NoStartupReportException>(Watch);
 
         Assert.Equal("The box started but did not report to the server.", e.Message);
-        Assert.Equal("Check the WiFi settings; Show details has the box's last lines.", e.NextAction);
+        Assert.Equal("Check the WiFi settings; Open Log has the box's last lines.", e.NextAction);
         Assert.InRange(time.Elapsed, Timeout, Timeout + TimeSpan.FromMilliseconds(200));
     }
 

@@ -34,8 +34,8 @@ public sealed partial class HardwareEditorViewModel : EditorViewModel
         Release = $"Defaults from {tag}";
 
         var warnings = new List<string>();
-        Pins = Rows(pinsPy, build?.Pins, "pins.py", tag, skippedPins, warnings, inPinsFile: true);
-        Settings = Rows(settingsPy, build?.Settings, "settings.py", tag, skippedSettings, warnings, inPinsFile: false);
+        Pins = Rows(pinsPy, build?.Pins, "Pins", tag, skippedPins, warnings, inPinsFile: true);
+        Settings = Rows(settingsPy, build?.Settings, "Settings", tag, skippedSettings, warnings, inPinsFile: false);
         Warnings = warnings;
         Name = build?.Name ?? "";
         foreach (var row in Pins.Concat(Settings))
@@ -50,7 +50,7 @@ public sealed partial class HardwareEditorViewModel : EditorViewModel
         NotePins();
     }
 
-    public override string Title => original is null ? "New hardware build" : $"Edit {original.Name}";
+    public override string Title => original is null ? "New Hardware Build" : $"Edit {original.Name}";
 
     public string Release { get; }
 
@@ -117,7 +117,7 @@ public sealed partial class HardwareEditorViewModel : EditorViewModel
     private void Export()
     {
         var build = ToProfile();
-        ExportTo("Export hardware build", FileFilter, build.Name, ".pbhw", () => HardwareExport.Write(build));
+        ExportTo("Export Hardware Build", FileFilter, build.Name, ".pbhw", () => HardwareExport.Write(build));
     }
 
     private HardwareProfile ToProfile() =>
@@ -137,7 +137,7 @@ public sealed partial class HardwareEditorViewModel : EditorViewModel
 
     /// <summary>A row per setting in the file; saved values that fit no row go to <paramref name="skipped"/> with a warning.</summary>
     private static List<SettingRow> Rows(
-        string text, IReadOnlyDictionary<string, SettingValue>? saved, string file, string tag,
+        string text, IReadOnlyDictionary<string, SettingValue>? saved, string tab, string tag,
         Dictionary<string, SettingValue> skipped, List<string> warnings, bool inPinsFile)
     {
         var settings = SettingsFile.Parse(text).Settings;
@@ -145,9 +145,9 @@ public sealed partial class HardwareEditorViewModel : EditorViewModel
         foreach (var (name, value) in (saved ?? new Dictionary<string, SettingValue>()).OrderBy(p => p.Key, StringComparer.Ordinal))
         {
             if (!byName.TryGetValue(name, out var setting))
-                warnings.Add($"{file} in {tag} has no {name}; its saved value is skipped.");
+                warnings.Add($"{tab}: {tag} has no {SettingDisplay.LabelFor(name)}; its saved value is skipped.");
             else if (!Fits(setting, value))
-                warnings.Add($"{name} in {file} takes a different kind of value now; its saved value is skipped.");
+                warnings.Add($"{tab}: {SettingDisplay.For(setting, inPinsFile).Label} takes a different kind of value now; its saved value is skipped.");
             else
                 continue;
             skipped[name] = value;

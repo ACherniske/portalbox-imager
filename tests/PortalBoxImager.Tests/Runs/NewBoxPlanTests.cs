@@ -35,10 +35,10 @@ public sealed class NewBoxPlanTests : IDisposable
     public void NewBox_StepTitles_WithAndWithoutErase()
     {
         Assert.Equal(
-            ["Download", "Erase", "Install firmware", "Load app", "Write settings", "Check startup"],
+            ["Download", "Erase", "Install Firmware", "Load App", "Write Settings", "Check Startup"],
             NewBoxPlan.Steps(RunHarness.Options(erase: true)).Select(s => s.Title));
         Assert.Equal(
-            ["Download", "Install firmware", "Load app", "Write settings", "Check startup"],
+            ["Download", "Install Firmware", "Load App", "Write Settings", "Check Startup"],
             NewBoxPlan.Steps(RunHarness.Options(erase: false)).Select(s => s.Title));
     }
 
@@ -181,7 +181,7 @@ public sealed class NewBoxPlanTests : IDisposable
         Assert.Equal(LoadApp, first.FailedStep);
         var error = Assert.IsType<HashMismatchException>(first.Error);
         Assert.Equal("A file did not arrive intact on the box.", error.Message);
-        Assert.Equal("Press Try again.", error.NextAction);
+        Assert.Equal("Press Try Again.", error.NextAction);
         Assert.Contains("core/api.mpy", h.LogFile());
         Assert.Equal(0, h.Box.ClearStateCalls);
 

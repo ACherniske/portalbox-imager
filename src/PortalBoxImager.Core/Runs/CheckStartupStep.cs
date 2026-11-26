@@ -14,7 +14,7 @@ public sealed class CheckStartupStep : IRunStep
     private static readonly TimeSpan Plain = TimeSpan.FromSeconds(90);
     private static readonly TimeSpan WithUpdateCheck = TimeSpan.FromMinutes(4);
 
-    public string Title => "Check startup";
+    public string Title => "Check Startup";
 
     public async Task RunAsync(RunContext ctx, CancellationToken ct)
     {
@@ -56,7 +56,7 @@ public sealed class CheckStartupStep : IRunStep
     private static string? AppVersion(RunContext ctx)
     {
         var box = ctx.Box;
-        var release = ctx.Release ?? throw new InvalidOperationException("Check startup runs after Download.");
+        var release = ctx.Release ?? throw new InvalidOperationException("Check Startup runs after Download.");
         if (box is null)
             return null;
         var runsRelease = release.Bundle.Hashes.All(

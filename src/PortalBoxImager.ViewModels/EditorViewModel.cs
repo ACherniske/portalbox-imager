@@ -58,7 +58,7 @@ public abstract partial class EditorViewModel(IDialogService dialogs) : Observab
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Dialogs.Inform("Export failed", $"The file could not be written: {e.Message}");
+            Dialogs.Inform("Export Failed", $"The file could not be written: {e.Message}");
         }
     }
 

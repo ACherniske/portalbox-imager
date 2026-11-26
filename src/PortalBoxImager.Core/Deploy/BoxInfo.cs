@@ -60,5 +60,5 @@ public sealed record BoxInfo(IReadOnlyDictionary<string, string> Files, int MpyR
     }
 
     static ImagerException Unexpected(Exception? inner = null) =>
-        new("The box did not answer as expected.", "Press Try again.", inner);
+        new("The box did not answer as expected.", "Press Try Again.", inner);
 }

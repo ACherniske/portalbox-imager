@@ -34,7 +34,7 @@ public sealed partial record SiteProfile(string Id, string Name, string ServerUr
         {
             case WifiSecurity.Wpa2Personal or WifiSecurity.Wpa3Personal:
                 if (wifi.Password.Length is < 8 or > 63)
-                    errors.Add($"A {(wifi.Security == WifiSecurity.Wpa2Personal ? "WPA2" : "WPA3")} personal password must be 8 to 63 characters.");
+                    errors.Add($"A {(wifi.Security == WifiSecurity.Wpa2Personal ? "WPA2" : "WPA3")}-Personal password must be 8 to 63 characters.");
                 break;
             default:
                 if (string.IsNullOrWhiteSpace(wifi.Username))

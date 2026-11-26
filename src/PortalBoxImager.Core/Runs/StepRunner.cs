@@ -57,7 +57,7 @@ public sealed class StepRunner
                 catch (Exception e)
                 {
                     var error = e as ImagerException
-                        ?? new ImagerException("Something unexpected went wrong.", "Press Try again; Open log has the details.", e);
+                        ?? new ImagerException("Something unexpected went wrong.", "Press Try Again; Open Log has the details.", e);
                     ctx.Log.Write($"--- {step.Title} failed: {error.Message}\n{e}");
                     Set(i, StepStatus.Failed);
                     return new RunOutcome(false, i, error);

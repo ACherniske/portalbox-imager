@@ -52,7 +52,7 @@ public class SerialPortLinkTests
         var e = Assert.IsType<PortOpenFailedException>(SerialPortLink.MapOpenError(cause, "COM16"));
 
         Assert.Equal("Windows could not open COM16.", e.Message);
-        Assert.Equal("Unplug the box, plug it back in, then press Try again.", e.NextAction);
+        Assert.Equal("Unplug the box, plug it back in, then press Try Again.", e.NextAction);
         Assert.Same(cause, e.InnerException);
     }
 

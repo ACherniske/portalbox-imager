@@ -12,8 +12,8 @@
 
         <!-- Mode -->
         <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
-            <RadioButton Content="Set up a new box" IsChecked="{Binding IsNewBox}" Margin="0,0,20,0" FontWeight="SemiBold" />
-            <RadioButton Content="Update a box" IsChecked="{Binding IsUpdate}" FontWeight="SemiBold" />
+            <RadioButton Content="Set Up Box" IsChecked="{Binding IsNewBox}" ToolTip="Install everything on a new or wiped box" Margin="0,0,20,0" FontWeight="SemiBold" />
+            <RadioButton Content="Update Box" IsChecked="{Binding IsUpdate}" ToolTip="Change a box that already runs Portal Box" FontWeight="SemiBold" />
         </StackPanel>
 
         <!-- What goes on the box, and which box -->
@@ -83,15 +83,15 @@
         <!-- What the run does -->
         <GroupBox Grid.Row="2" Header="Options">
             <StackPanel Margin="0,4,0,2">
-                <CheckBox Content="Erase the box first (recommended)" IsChecked="{Binding Erase}" Margin="0,0,0,6"
+                <CheckBox Content="Erase First (Recommended)" IsChecked="{Binding Erase}" ToolTip="Wipe the whole board before installing the firmware" Margin="0,0,0,6"
                           Visibility="{Binding IsNewBox, Converter={StaticResource BoolToVis}}" />
                 <StackPanel Visibility="{Binding IsUpdate, Converter={StaticResource BoolToVis}}">
-                    <CheckBox Content="{Binding LoadAppLabel}" IsChecked="{Binding LoadApp}" Margin="0,0,0,6" />
-                    <CheckBox Content="{Binding ReplaceSiteLabel}" IsChecked="{Binding ReplaceSite}" Margin="0,0,0,6" />
-                    <CheckBox Content="{Binding ReplaceHardwareLabel}" IsChecked="{Binding ReplaceHardware}" Margin="0,0,0,6" />
-                    <CheckBox Content="Reinstall the firmware too" IsChecked="{Binding ReinstallFirmware}" Margin="0,0,0,6" />
+                    <CheckBox Content="{Binding LoadAppLabel}" IsChecked="{Binding LoadApp}" ToolTip="Replace the app with this release; the box keeps its settings" Margin="0,0,0,6" />
+                    <CheckBox Content="{Binding ReplaceSiteLabel}" IsChecked="{Binding ReplaceSite}" ToolTip="Write this location's server, WiFi and update settings to the box" Margin="0,0,0,6" />
+                    <CheckBox Content="{Binding ReplaceHardwareLabel}" IsChecked="{Binding ReplaceHardware}" ToolTip="Write this build's pins and settings to the box" Margin="0,0,0,6" />
+                    <CheckBox Content="Reinstall Firmware" IsChecked="{Binding ReinstallFirmware}" ToolTip="Install MicroPython again; the box keeps its files" Margin="0,0,0,6" />
                 </StackPanel>
-                <CheckBox Content="Dev mode" IsChecked="{Binding DevMode}" />
+                <CheckBox Content="Dev Mode" IsChecked="{Binding DevMode}" ToolTip="For a box on your workbench: no updates, no restarts when it freezes" />
             </StackPanel>
         </GroupBox>
 

@@ -6,4 +6,4 @@ namespace PortalBoxImager.Core.Serial;
 /// bridge is in a bad state, and replugging resets it.
 /// </summary>
 public sealed class PortOpenFailedException(string port, Exception? inner = null)
-    : ImagerException($"Windows could not open {port}.", "Unplug the box, plug it back in, then press Try again.", inner);
+    : ImagerException($"Windows could not open {port}.", "Unplug the box, plug it back in, then press Try Again.", inner);

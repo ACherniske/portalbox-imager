@@ -16,7 +16,7 @@ public sealed class MainViewModelTests : IDisposable
 
     public void Dispose() => h.Dispose();
 
-    private static ScriptedStep Finishes(string mac = "aabbccddeeff") => new("Check startup", (ctx, _) =>
+    private static ScriptedStep Finishes(string mac = "aabbccddeeff") => new("Check Startup", (ctx, _) =>
     {
         ctx.Mac = mac;
         ctx.Startup = new StartupReport(StartupResult.NotRegistered, "not registered", 1);
@@ -24,8 +24,8 @@ public sealed class MainViewModelTests : IDisposable
         return Task.CompletedTask;
     });
 
-    private static ScriptedStep Fails(string message = "The box was disconnected.", string next = "Plug it back in, then press Try again.") =>
-        new("Install firmware", (_, _) => throw new ImagerException(message, next));
+    private static ScriptedStep Fails(string message = "The box was disconnected.", string next = "Plug it back in, then press Try Again.") =>
+        new("Install Firmware", (_, _) => throw new ImagerException(message, next));
 
     // --- dev mode
 
@@ -39,11 +39,11 @@ public sealed class MainViewModelTests : IDisposable
 
         Assert.False(vm.DevMode);
         var shown = Assert.Single(h.Dialogs.Confirms);
-        Assert.Equal("Turn on dev mode?", shown.Title);
+        Assert.Equal("Turn On Dev Mode?", shown.Title);
         Assert.Equal(
             "Dev mode is for a box on your workbench, not one people use. With dev mode on, the box never installs updates, does not restart itself if it freezes or loses WiFi, and does not roll back a bad update.",
             shown.Text);
-        Assert.Equal(("Turn on dev mode", "Cancel"), (shown.Confirm, shown.Cancel));
+        Assert.Equal(("Turn On Dev Mode", "Cancel"), (shown.Confirm, shown.Cancel));
     }
 
     [Fact]
@@ -113,17 +113,17 @@ public sealed class MainViewModelTests : IDisposable
     {
         var vm = await h.LoadedAsync();
         Assert.True(vm.IsNewBox);
-        Assert.Equal("Set up this box", vm.MainButtonText);
+        Assert.Equal("Set Up Box", vm.MainButtonText);
 
         vm.IsUpdate = true;
 
         Assert.False(vm.IsNewBox);
-        Assert.Equal("Update this box", vm.MainButtonText);
+        Assert.Equal("Update Box", vm.MainButtonText);
 
         vm.IsNewBox = true;
 
         Assert.False(vm.IsUpdate);
-        Assert.Equal("Set up this box", vm.MainButtonText);
+        Assert.Equal("Set Up Box", vm.MainButtonText);
     }
 
     // --- dropdowns
@@ -192,7 +192,7 @@ public sealed class MainViewModelTests : IDisposable
 
         Assert.Equal([AppHarness.Site.Id], vm.Sites.Select(s => s.Id));
         Assert.Same(vm.Sites[0], vm.SelectedSite);
-        Assert.Equal(["Release defaults", "Rev C board"], vm.Hardware.Select(c => c.Name));
+        Assert.Equal(["Release Defaults", "Rev C board"], vm.Hardware.Select(c => c.Name));
         Assert.Null(vm.SelectedHardware?.Profile);
         Assert.Equal([RunHarness.Port], vm.Boxes);
         Assert.Equal(RunHarness.Port, vm.SelectedBox);
@@ -294,13 +294,23 @@ public sealed class MainViewModelTests : IDisposable
         h.Hardware.Save(Samples.Hardware);
         var vm = await h.LoadedAsync();
 
-        Assert.Equal("Load the app from v0.2.0 (keeps the box's settings)", vm.LoadAppLabel);
-        Assert.Equal("Replace the location settings with Example Makerspace", vm.ReplaceSiteLabel);
-        Assert.Equal("Replace the hardware settings with Release defaults", vm.ReplaceHardwareLabel);
+        Assert.Equal("Load App v0.2.0", vm.LoadAppLabel);
+        Assert.Equal("Replace Location Settings (Example Makerspace)", vm.ReplaceSiteLabel);
+        Assert.Equal("Replace Hardware Settings (Release Defaults)", vm.ReplaceHardwareLabel);
 
         vm.SelectedHardware = vm.Hardware[1];
 
-        Assert.Equal("Replace the hardware settings with Rev C board", vm.ReplaceHardwareLabel);
+        Assert.Equal("Replace Hardware Settings (Rev C board)", vm.ReplaceHardwareLabel);
+    }
+
+    [Fact]
+    public void UpdateLabels_NothingChosenYet_LeaveOutTheName()
+    {
+        using var vm = h.Create();
+
+        Assert.Equal("Load App", vm.LoadAppLabel);
+        Assert.Equal("Replace Location Settings", vm.ReplaceSiteLabel);
+        Assert.Equal("Replace Hardware Settings (Release Defaults)", vm.ReplaceHardwareLabel);
     }
 
     [Fact]
@@ -385,7 +395,7 @@ public sealed class MainViewModelTests : IDisposable
         var running = vm.StartCommand.ExecuteAsync(null);
 
         var page = Assert.IsType<RunViewModel>(vm.CurrentPage);
-        Assert.Equal(["Download", "Check startup"], page.Steps.Select(s => s.Title));
+        Assert.Equal(["Download", "Check Startup"], page.Steps.Select(s => s.Title));
         gate.SetResult();
         await running;
         Assert.IsType<FinishViewModel>(vm.CurrentPage);
@@ -414,9 +424,9 @@ public sealed class MainViewModelTests : IDisposable
         await vm.StartCommand.ExecuteAsync(null);
 
         var failure = Assert.IsType<FailureViewModel>(vm.CurrentPage);
-        Assert.Equal("Install firmware failed", failure.Heading);
+        Assert.Equal("Install Firmware Failed", failure.Heading);
         Assert.Equal("The box was disconnected.", failure.Message);
-        Assert.Equal("Plug it back in, then press Try again.", failure.NextAction);
+        Assert.Equal("Plug it back in, then press Try Again.", failure.NextAction);
     }
 
     [Fact]
@@ -431,9 +441,9 @@ public sealed class MainViewModelTests : IDisposable
         await running.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         var failure = Assert.IsType<FailureViewModel>(vm.CurrentPage);
-        Assert.Equal("Download stopped", failure.Heading);
+        Assert.Equal("Download Stopped", failure.Heading);
         Assert.Equal("The run was cancelled.", failure.Message);
-        Assert.Equal("Press Try again to go on from Download, or Start over.", failure.NextAction);
+        Assert.Equal("Press Try Again to go on from Download, or Start Over.", failure.NextAction);
     }
 
     [Fact]
@@ -441,8 +451,8 @@ public sealed class MainViewModelTests : IDisposable
     {
         var download = new ScriptedStep("Download");
         var tries = 0;
-        var flaky = new ScriptedStep("Install firmware", (_, _) =>
-            ++tries == 1 ? throw new ImagerException("Nope.", "Press Try again.") : Task.CompletedTask);
+        var flaky = new ScriptedStep("Install Firmware", (_, _) =>
+            ++tries == 1 ? throw new ImagerException("Nope.", "Press Try Again.") : Task.CompletedTask);
         h.Steps = _ => [download, flaky, Finishes()];
         var vm = await h.LoadedAsync();
         await vm.StartCommand.ExecuteAsync(null);
@@ -461,8 +471,8 @@ public sealed class MainViewModelTests : IDisposable
     {
         var gate = new TaskCompletionSource();
         var tries = 0;
-        h.Steps = _ => [new ScriptedStep("Install firmware", (_, _) =>
-            ++tries == 1 ? throw new ImagerException("Nope.", "Press Try again.") : gate.Task)];
+        h.Steps = _ => [new ScriptedStep("Install Firmware", (_, _) =>
+            ++tries == 1 ? throw new ImagerException("Nope.", "Press Try Again.") : gate.Task)];
         var vm = await h.LoadedAsync();
         await vm.StartCommand.ExecuteAsync(null);
         var failure = Assert.IsType<FailureViewModel>(vm.CurrentPage);
@@ -546,7 +556,7 @@ public sealed class MainViewModelTests : IDisposable
         var expected = Path.Combine(h.Run.Paths.Logs, $"{Stamp}-aabbccddeeff.log");
         Assert.Equal([expected], h.Shell.Opened);
         Assert.False(File.Exists(Path.Combine(h.Run.Paths.Logs, $"{Stamp}-COM7.log")));
-        Assert.Contains("--- Check startup", File.ReadAllText(expected));
+        Assert.Contains("--- Check Startup", File.ReadAllText(expected));
     }
 
     [Fact]
@@ -565,7 +575,7 @@ public sealed class MainViewModelTests : IDisposable
     [Fact]
     public async Task Log_StartOverAfterTheMacIsKnown_RenamesIt()
     {
-        h.Steps = _ => [new ScriptedStep("Write settings", (ctx, _) => { ctx.Mac = "001122334455"; return Task.CompletedTask; }), Fails()];
+        h.Steps = _ => [new ScriptedStep("Write Settings", (ctx, _) => { ctx.Mac = "001122334455"; return Task.CompletedTask; }), Fails()];
         var vm = await h.LoadedAsync();
         await vm.StartCommand.ExecuteAsync(null);
         var failure = Assert.IsType<FailureViewModel>(vm.CurrentPage);

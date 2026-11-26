@@ -10,7 +10,7 @@ namespace PortalBoxImager.ViewModels;
 
 /// <summary>
 /// One run on screen: the checklist, the running step's status and progress, the log lines for
-/// Show details, and Cancel. It owns the run's <see cref="StepRunner"/>, so running it again after a
+/// the Activity Log, and Cancel. It owns the run's <see cref="StepRunner"/>, so running it again after a
 /// failure is Try again. Steps report from the thread pool; their updates move to the thread that
 /// made this view model (the UI thread) before they touch anything bound.
 /// The log is <c>logs\&lt;yyyyMMdd-HHmmss&gt;-&lt;port&gt;.log</c> until it is closed, then named
@@ -47,7 +47,7 @@ public sealed partial class RunViewModel : ObservableObject, IProgress<StepProgr
     /// <summary>Where the log is now.</summary>
     public string LogPath { get; private set; }
 
-    /// <summary>The log lines so far, for Show details.</summary>
+    /// <summary>The log lines so far, for the Activity Log.</summary>
     public ObservableCollection<string> Details { get; } = [];
 
     /// <summary>Puts the log lines so far on the clipboard, one per line.</summary>

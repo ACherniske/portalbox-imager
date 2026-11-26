@@ -26,7 +26,7 @@
                 <TextBox Grid.Row="0" Grid.Column="1" Text="{Binding Mac, Mode=OneWay}" IsReadOnly="True"
                          FontFamily="Consolas" FontSize="14" Height="24" Padding="4,0" VerticalContentAlignment="Center"
                          Margin="0,0,0,6" />
-                <Button Grid.Row="0" Grid.Column="2" Content="Copy" Command="{Binding CopyMacCommand}" Margin="8,0,0,6" />
+                <Button Grid.Row="0" Grid.Column="2" Content="Copy" Command="{Binding CopyMacCommand}" ToolTip="Copy the MAC for the Maker Portal" Margin="8,0,0,6" />
 
                 <TextBlock Grid.Row="1" Text="Server:" Style="{StaticResource FieldLabel}" />
                 <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding StartupMeaning}"
@@ -38,7 +38,7 @@
             </Grid>
         </GroupBox>
 
-        <GroupBox Grid.Row="1" Header="Next, in the Maker Portal">
+        <GroupBox Grid.Row="1" Header="Next in the Maker Portal">
             <ItemsControl ItemsSource="{Binding PortalSteps}" Focusable="False" Margin="0,4,0,0">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>

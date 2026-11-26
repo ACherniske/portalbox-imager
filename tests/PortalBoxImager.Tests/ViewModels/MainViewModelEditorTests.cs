@@ -42,7 +42,7 @@ public sealed class MainViewModelEditorTests : IDisposable
         vm.NewSiteCommand.Execute(null);
 
         var editor = Assert.IsType<SiteEditorViewModel>(Assert.Single(h.Dialogs.Edits));
-        Assert.Equal("New location", editor.Title);
+        Assert.Equal("New Location", editor.Title);
         Assert.Equal(["Example Makerspace", "Second Space"], vm.Sites.Select(s => s.Name));
         Assert.Equal("Second Space", vm.SelectedSite?.Name);
     }
@@ -112,10 +112,10 @@ public sealed class MainViewModelEditorTests : IDisposable
 
         vm.ImportSiteCommand.Execute(null);
 
-        Assert.Equal(("Import location", "Portal Box location (*.pbloc)|*.pbloc"), Assert.Single(h.Dialogs.OpenFiles));
-        Assert.Equal(("Import location", "Enter the passphrase for lab.pbloc.", false), Assert.Single(h.Dialogs.Passphrases));
+        Assert.Equal(("Import Location", "Portal Box location (*.pbloc)|*.pbloc"), Assert.Single(h.Dialogs.OpenFiles));
+        Assert.Equal(("Import Location", "Enter the passphrase for lab.pbloc.", false), Assert.Single(h.Dialogs.Passphrases));
         Assert.Equal(
-            ("Import location", "Wrong passphrase or damaged file. Check the passphrase with whoever exported the file.", "Try again", "Cancel"),
+            ("Import Location", "Wrong passphrase or damaged file. Check the passphrase with whoever exported the file.", "Try Again", "Cancel"),
             Assert.Single(h.Dialogs.Confirms));
         Assert.Equal([AppHarness.Site.Id], h.Sites.List().Select(s => s.Id));
         Assert.Single(vm.Sites);
@@ -173,7 +173,7 @@ public sealed class MainViewModelEditorTests : IDisposable
         vm.ImportSiteCommand.Execute(null);
 
         var shown = Assert.Single(h.Dialogs.Informs);
-        Assert.Equal("Import location", shown.Title);
+        Assert.Equal("Import Location", shown.Title);
         Assert.StartsWith("The file could not be read: ", shown.Text, StringComparison.Ordinal);
         Assert.Empty(h.Dialogs.Passphrases);
     }
@@ -241,7 +241,7 @@ public sealed class MainViewModelEditorTests : IDisposable
         Assert.Equal("Defaults from v0.2.0", editor.Release);
         var build = Assert.Single(h.Hardware.List());
         Assert.Equal(new SettingValue.Int(12), build.Settings["LED_COUNT"]);
-        Assert.Equal(["Release defaults", "Twelve LEDs"], vm.Hardware.Select(c => c.Name));
+        Assert.Equal(["Release Defaults", "Twelve LEDs"], vm.Hardware.Select(c => c.Name));
         Assert.Equal(build.Id, vm.SelectedHardware?.Profile?.Id);
         Assert.Null(vm.HardwareNotice);
     }
@@ -284,7 +284,7 @@ public sealed class MainViewModelEditorTests : IDisposable
 
         vm.ImportHardwareCommand.Execute(null);
 
-        Assert.Equal(("Import hardware build", "Portal Box hardware (*.pbhw)|*.pbhw"), Assert.Single(h.Dialogs.OpenFiles));
+        Assert.Equal(("Import Hardware Build", "Portal Box hardware (*.pbhw)|*.pbhw"), Assert.Single(h.Dialogs.OpenFiles));
         var build = Assert.Single(h.Hardware.List());
         Assert.Equal("Rev C board", build.Name);
         Assert.Equal(build.Id, vm.SelectedHardware?.Profile?.Id);
@@ -301,7 +301,7 @@ public sealed class MainViewModelEditorTests : IDisposable
         vm.ImportHardwareCommand.Execute(null);
 
         Assert.Equal(
-            ("Import hardware build", "This hardware file is damaged or from a newer tool. Ask for a fresh export."),
+            ("Import Hardware Build", "This hardware file is damaged or from a newer tool. Ask for a fresh export."),
             Assert.Single(h.Dialogs.Informs));
         Assert.Empty(h.Hardware.List());
     }

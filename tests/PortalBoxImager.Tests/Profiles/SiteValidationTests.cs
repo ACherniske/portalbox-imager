@@ -64,7 +64,7 @@ public sealed class SiteValidationTests
 
     [Fact]
     public void Validate_ShortWpa2Password_Error() =>
-        Assert.Equal(["A WPA2 personal password must be 8 to 63 characters."], SiteProfile.Validate(Personal("1234567")));
+        Assert.Equal(["A WPA2-Personal password must be 8 to 63 characters."], SiteProfile.Validate(Personal("1234567")));
 
     [Fact]
     public void Validate_LongWpa3Password_Error()
@@ -74,7 +74,7 @@ public sealed class SiteValidationTests
             Wifi = Samples.Personal.Wifi with { Security = WifiSecurity.Wpa3Personal, Password = new string('p', 64) },
         };
 
-        Assert.Equal(["A WPA3 personal password must be 8 to 63 characters."], SiteProfile.Validate(site));
+        Assert.Equal(["A WPA3-Personal password must be 8 to 63 characters."], SiteProfile.Validate(site));
     }
 
     [Theory]
@@ -142,7 +142,7 @@ public sealed class SiteValidationTests
                 "Give the location a name.",
                 "The Maker Portal address must be an https:// address, such as https://portal.example.edu.",
                 "Enter the network name.",
-                "A WPA2 personal password must be 8 to 63 characters.",
+                "A WPA2-Personal password must be 8 to 63 characters.",
                 "The BSSID must look like aa:bb:cc:dd:ee:ff.",
                 "The update repository must be written owner/name, such as ACherniske/portalbox-firmware.",
             ],

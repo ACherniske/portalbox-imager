@@ -85,7 +85,7 @@ public sealed class RawReplTests : IDisposable
         var e = await Assert.ThrowsAsync<NoReplException>(() => repl.StopAtReplAsync(CancellationToken.None));
 
         Assert.Equal("The box did not stop for the installer.", e.Message);
-        Assert.Equal("Unplug the box, hold its button, plug it back in, keep holding for 5 seconds, release, then press Try again.", e.NextAction);
+        Assert.Equal("Unplug the box, hold its button, plug it back in, keep holding for 5 seconds, release, then press Try Again.", e.NextAction);
         Assert.InRange(time.Elapsed, TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(7));
     }
 
@@ -228,7 +228,7 @@ public sealed class RawReplTests : IDisposable
         var e = await Assert.ThrowsAsync<BoxScriptException>(() => Exec("f.write(b)"));
 
         Assert.Equal("The box reported an error.", e.Message);
-        Assert.Equal("Press Try again; Show details has the box's message.", e.NextAction);
+        Assert.Equal("Press Try Again; Open Log has the box's message.", e.NextAction);
         Assert.Equal(traceback, e.BoxError);
         Assert.Contains("OSError: [Errno 28] ENOSPC", LogText);
     }
@@ -353,7 +353,7 @@ public sealed class RawReplTests : IDisposable
         var e = await Assert.ThrowsAsync<BoxNoAnswerException>(() => Exec("while True: pass"));
 
         Assert.Equal("The box stopped answering the installer.", e.Message);
-        Assert.Equal("Press Try again; Show details has the box's last output.", e.NextAction);
+        Assert.Equal("Press Try Again; Open Log has the box's last output.", e.NextAction);
         Assert.InRange(time.Elapsed, Timeout, Timeout + TimeSpan.FromSeconds(1));
         Assert.Contains("partial output", LogText);
     }

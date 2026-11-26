@@ -36,7 +36,7 @@ public sealed class HardwareEditorViewModelTests : IDisposable
     {
         var vm = Editor();
 
-        Assert.Equal("New hardware build", vm.Title);
+        Assert.Equal("New Hardware Build", vm.Title);
         Assert.Equal("Defaults from v0.2.0", vm.Release);
         Assert.Equal(SettingsFile.Parse(PinsPy).Settings.Select(s => s.Name), vm.Pins.Select(r => r.Name));
         Assert.Equal(SettingsFile.Parse(SettingsPy).Settings.Select(s => s.Name), vm.Settings.Select(r => r.Name));
@@ -247,9 +247,9 @@ public sealed class HardwareEditorViewModelTests : IDisposable
 
         Assert.Equal(
             [
-                "pins.py in v0.2.0 has no OLD_PIN; its saved value is skipped.",
-                "settings.py in v0.2.0 has no GONE; its saved value is skipped.",
-                "LED_TYPE in settings.py takes a different kind of value now; its saved value is skipped.",
+                "Pins: v0.2.0 has no Old Pin; its saved value is skipped.",
+                "Settings: v0.2.0 has no Gone; its saved value is skipped.",
+                "Settings: LED Type takes a different kind of value now; its saved value is skipped.",
             ],
             vm.Warnings);
         Assert.Equal("dotstar", Row(vm.Settings, "LED_TYPE").Choice);
@@ -324,7 +324,7 @@ public sealed class HardwareEditorViewModelTests : IDisposable
 
         vm.ExportCommand.Execute(null);
 
-        Assert.Equal(("Export hardware build", "Portal Box hardware (*.pbhw)|*.pbhw", "Rev C board.pbhw"), Assert.Single(h.Dialogs.SaveFiles));
+        Assert.Equal(("Export Hardware Build", "Portal Box hardware (*.pbhw)|*.pbhw", "Rev C board.pbhw"), Assert.Single(h.Dialogs.SaveFiles));
         var read = HardwareExport.Read(File.ReadAllBytes(path));
         Assert.Equal("Rev C board", read.Name);
         Assert.Equal(new SettingValue.Int(12), read.Settings["LED_COUNT"]);

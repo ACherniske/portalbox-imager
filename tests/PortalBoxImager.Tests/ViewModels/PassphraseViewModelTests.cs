@@ -7,7 +7,7 @@ public sealed class PassphraseViewModelTests
     [Fact]
     public void Twice_ShortPassphrase_CannotAccept()
     {
-        var vm = new PassphraseViewModel("Export location", "Choose one.", twice: true) { Passphrase = "1234567", Repeat = "1234567" };
+        var vm = new PassphraseViewModel("Export Location", "Choose one.", twice: true) { Passphrase = "1234567", Repeat = "1234567" };
 
         Assert.Equal("Use at least 8 characters.", vm.Error);
         Assert.False(vm.CanAccept);
@@ -16,7 +16,7 @@ public sealed class PassphraseViewModelTests
     [Fact]
     public void Twice_Different_CannotAccept()
     {
-        var vm = new PassphraseViewModel("Export location", "Choose one.", twice: true) { Passphrase = "12345678", Repeat = "12345679" };
+        var vm = new PassphraseViewModel("Export Location", "Choose one.", twice: true) { Passphrase = "12345678", Repeat = "12345679" };
 
         Assert.Equal("The two passphrases differ.", vm.Error);
         Assert.False(vm.CanAccept);
@@ -25,7 +25,7 @@ public sealed class PassphraseViewModelTests
     [Fact]
     public void Twice_LongAndSame_CanAccept()
     {
-        var vm = new PassphraseViewModel("Export location", "Choose one.", twice: true);
+        var vm = new PassphraseViewModel("Export Location", "Choose one.", twice: true);
         Assert.False(vm.CanAccept);
         Assert.Null(vm.Error);
 
@@ -39,7 +39,7 @@ public sealed class PassphraseViewModelTests
     [Fact]
     public void Once_AnyPassphrase_CanAccept()
     {
-        var vm = new PassphraseViewModel("Import location", "Enter it.", twice: false);
+        var vm = new PassphraseViewModel("Import Location", "Enter it.", twice: false);
         Assert.False(vm.CanAccept);
 
         vm.Passphrase = "x";
@@ -52,7 +52,7 @@ public sealed class PassphraseViewModelTests
     [Fact]
     public void CanAccept_RaisesChange()
     {
-        var vm = new PassphraseViewModel("Import location", "Enter it.", twice: false);
+        var vm = new PassphraseViewModel("Import Location", "Enter it.", twice: false);
         var changed = new List<string?>();
         vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
 

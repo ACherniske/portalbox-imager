@@ -68,14 +68,10 @@
             </Grid>
         </GroupBox>
 
-        <Expander Header="Activity log" IsExpanded="False">
+        <Expander Header="Activity Log" IsExpanded="False" ToolTip="Every run is saved to a log file; Open Log shows it when the run ends">
             <DockPanel Margin="0,4,0,0">
-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4">
-                    <Button DockPanel.Dock="Right" Content="Copy" Command="{Binding CopyLogCommand}"
-                            ToolTip="Copy the whole log so far" />
-                    <TextBlock Text="Every run is saved to a log file; Open Log shows it when the run ends."
-                               Style="{StaticResource NoteText}" VerticalAlignment="Center" />
-                </DockPanel>
+                <Button DockPanel.Dock="Top" HorizontalAlignment="Right" Margin="0,0,0,4" Content="Copy"
+                        Command="{Binding CopyLogCommand}" ToolTip="Copy the whole log so far" />
                 <Border BorderBrush="#CCCCCC" BorderThickness="1" Background="#FAFABA">
                     <ListBox ItemsSource="{Binding Details}" FontFamily="Consolas" FontSize="11"
                              Background="Transparent" BorderThickness="0" behaviors:FollowEnd.IsEnabled="True"
