@@ -5,6 +5,8 @@ using PortalBoxImager.Core.Flashing;
 using PortalBoxImager.Core.Profiles;
 using PortalBoxImager.Core.Releases;
 using PortalBoxImager.Core.Serial;
+using PortalBoxImager.Core.Server;
+using PortalBoxImager.Core.Wifi;
 using PortalBoxImager.Services;
 using PortalBoxImager.ViewModels;
 using RunServices = PortalBoxImager.Core.Runs.Services;
@@ -28,9 +30,10 @@ public partial class App : Application
             var paths = AppPaths.Default;
             var esptool = await EsptoolInstaller.EnsureAsync(paths);
             var dialogs = new DialogService();
+            var processes = new ProcessRunner();
             var services = new RunServices(
                 new ReleaseCatalog(new GitHubClient(Http), new ReleaseCache(paths)),
-                new EsptoolFlasher(new ProcessRunner(), esptool),
+                new EsptoolFlasher(processes, esptool),
                 new SerialPortLinkFactory(),
                 new PortFinder(),
                 paths,
@@ -38,7 +41,8 @@ public partial class App : Application
                 TimeProvider.System);
             main = new MainViewModel(
                 new SiteStore(paths, new DpapiProtector()), new HardwareStore(paths), services,
-                dialogs, new WpfClipboard(), new Shell());
+                dialogs, new WpfClipboard(), new Shell(),
+                new EditorServices(ServerCheck.CheckAsync, new NetshWifi(processes)));
             var window = new MainWindow { DataContext = main };
             MainWindow = window;
             window.Show();

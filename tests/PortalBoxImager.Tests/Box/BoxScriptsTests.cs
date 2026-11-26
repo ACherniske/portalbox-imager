@@ -295,8 +295,8 @@ public sealed class BoxScriptsTests : IDisposable
     {
         var e = Assert.Throws<ImagerException>(() => BoxScripts.WriteWifi(Wifi(security)));
 
-        Assert.Equal($"The site's WiFi uses {security} but has no username.", e.Message);
-        Assert.Equal("Add the username in the site's WiFi tab.", e.NextAction);
+        Assert.Equal($"The location's WiFi uses {security} but has no username.", e.Message);
+        Assert.Equal("Add the username in the location's WiFi tab.", e.NextAction);
     }
 
     [Theory]
@@ -359,8 +359,8 @@ public sealed class BoxScriptsTests : IDisposable
     {
         var e = Assert.Throws<ImagerException>(() => BoxScripts.WriteOta(new(true, repository, "ghp_example", [])));
 
-        Assert.Equal($"The site's update repository \"{repository}\" is not owner/name.", e.Message);
-        Assert.Equal("Fix the repository in the site's Updates tab.", e.NextAction);
+        Assert.Equal($"The location's update repository \"{repository}\" is not owner/name.", e.Message);
+        Assert.Equal("Fix the repository in the location's Updates tab.", e.NextAction);
     }
 
     [Theory]

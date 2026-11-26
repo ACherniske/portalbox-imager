@@ -1,5 +1,6 @@
 using PortalBoxImager.Core.Profiles;
 using PortalBoxImager.Core.Runs;
+using PortalBoxImager.Core.Server;
 using PortalBoxImager.Tests.Fakes;
 using PortalBoxImager.Tests.Profiles;
 using PortalBoxImager.Tests.Runs;
@@ -10,7 +11,8 @@ namespace PortalBoxImager.Tests.ViewModels;
 /// <summary>
 /// A <see cref="MainViewModel"/> over a <see cref="RunHarness"/> (fake GitHub serving o/r, a box on
 /// COM7) with stores in its temp folder and fake dialogs, clipboard and shell. <see cref="Steps"/>
-/// replaces the real plans when set.
+/// replaces the real plans when set. The editors get <see cref="PcWifi"/> and a server check that
+/// records each address and gives <see cref="ServerAnswer"/>.
 /// </summary>
 public sealed class AppHarness : IDisposable
 {
@@ -22,6 +24,13 @@ public sealed class AppHarness : IDisposable
     {
         Sites = new SiteStore(Run.Paths, new FakeProtector());
         Hardware = new HardwareStore(Run.Paths);
+        Editors = new EditorServices(
+            (url, _) =>
+            {
+                ServerChecks.Add(url);
+                return Task.FromResult(ServerAnswer);
+            },
+            PcWifi);
     }
 
     public RunHarness Run { get; } = new();
@@ -36,6 +45,17 @@ public sealed class AppHarness : IDisposable
 
     public FakeShell Shell { get; } = new();
 
+    public FakePcWifi PcWifi { get; } = new();
+
+    public List<string> ServerChecks { get; } = [];
+
+    public (ServerCheckResult Result, string Detail) ServerAnswer { get; set; } = (ServerCheckResult.Ok, ServerCheck.OkDetail);
+
+    public EditorServices Editors { get; }
+
+    /// <summary>A folder for files a test exports or imports; deleted with the harness.</summary>
+    public string Files { get; } = Directory.CreateTempSubdirectory("pbi-files-").FullName;
+
     /// <summary>The steps every run gets, and the options each run was planned with.</summary>
     public Func<RunOptions, IReadOnlyList<IRunStep>>? Steps { get; set; }
 
@@ -45,7 +65,7 @@ public sealed class AppHarness : IDisposable
 
     public MainViewModel Create()
     {
-        var vm = new MainViewModel(Sites, Hardware, Run.Services, Dialogs, Clipboard, Shell, Steps is null ? null : o =>
+        var vm = new MainViewModel(Sites, Hardware, Run.Services, Dialogs, Clipboard, Shell, Editors, Steps is null ? null : o =>
         {
             Planned.Add(o);
             return Steps(o);
@@ -70,5 +90,6 @@ public sealed class AppHarness : IDisposable
         foreach (var vm in created)
             vm.Dispose();
         Run.Dispose();
+        Directory.Delete(Files, recursive: true);
     }
 }

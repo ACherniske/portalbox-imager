@@ -15,12 +15,12 @@ public sealed class GitHubException(
     internal static GitHubException NotFound(RepoRef repo) => new(
         GitHubFailure.NotFound,
         $"GitHub has no repository {repo}, or it is private.",
-        "Check the repository name and token in the site's Updates tab.");
+        "Check the repository name and token in the location's Updates tab.");
 
     internal static GitHubException FileMissing(RepoRef repo, string path, string tag) => new(
         GitHubFailure.NotFound,
         $"{repo} has no {path} at {tag}.",
-        "Pick another release, or check the repository name in the site's Updates tab.");
+        "Pick another release, or check the repository name in the location's Updates tab.");
 
     internal static GitHubException ReleaseMissing(RepoRef repo, string tag) => new(
         GitHubFailure.NotFound,
@@ -32,7 +32,7 @@ public sealed class GitHubException(
         resetAt is { } at
             ? $"GitHub asked us to wait until {at.ToLocalTime().ToString("t", CultureInfo.CurrentCulture)}."
             : "GitHub asked us to wait a few minutes.",
-        "Try again after that time, or add a token to the site.",
+        "Try again after that time, or add a token to the location.",
         resetAt);
 
     internal static GitHubException Offline(Exception inner) => new(
@@ -43,8 +43,8 @@ public sealed class GitHubException(
 
     internal static GitHubException BadToken(Exception? inner = null) => new(
         GitHubFailure.Other,
-        "GitHub refused the site's token.",
-        "Check the token in the site's Updates tab.",
+        "GitHub refused the location's token.",
+        "Check the token in the location's Updates tab.",
         inner: inner);
 
     internal static GitHubException Unreadable(Exception? inner = null) => new(

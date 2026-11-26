@@ -148,10 +148,21 @@ public class SettingsFileTests
     }
 
     [Fact]
-    public void Apply_NoneKind_Skipped()
+    public void Apply_NoneKind_TakesAnIntAsAPlainNumber()
     {
         var text = Read("pins.py");
         var r = SettingsFile.Parse(text).Apply(Overrides(("ONBOARD_NEOPIXEL", new SettingValue.Int(38))));
+        Assert.Empty(r.Skipped);
+        Assert.Equal(
+            text.Replace("ONBOARD_NEOPIXEL = None  #", "ONBOARD_NEOPIXEL = 38  #", StringComparison.Ordinal),
+            r.Text);
+    }
+
+    [Fact]
+    public void Apply_NoneKind_StrSkipped()
+    {
+        var text = Read("pins.py");
+        var r = SettingsFile.Parse(text).Apply(Overrides(("ONBOARD_NEOPIXEL", new SettingValue.Str("38"))));
         Assert.Equal(["ONBOARD_NEOPIXEL"], r.Skipped);
         Assert.Equal(text, r.Text);
     }

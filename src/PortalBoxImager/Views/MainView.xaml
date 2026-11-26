@@ -31,23 +31,35 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <TextBlock Grid.Row="0" Text="Site:" Style="{StaticResource FieldLabel}" />
+                <TextBlock Grid.Row="0" Text="Location:" Style="{StaticResource FieldLabel}" />
                 <ComboBox Grid.Row="0" Grid.Column="1" Margin="0,0,0,6"
                           ItemsSource="{Binding Sites}" SelectedItem="{Binding SelectedSite}" DisplayMemberPath="Name" />
+                <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" Margin="0,0,0,6">
+                    <Button Content="New…" Command="{Binding NewSiteCommand}" Style="{StaticResource SideButton}" ToolTip="Make a new location" />
+                    <Button Content="Edit…" Command="{Binding EditSiteCommand}" Style="{StaticResource SideButton}" ToolTip="Change, export or delete this location" />
+                    <Button Content="Import…" Command="{Binding ImportSiteCommand}" Style="{StaticResource SideButton}" ToolTip="Add a location from a .pbloc file" />
+                </StackPanel>
 
                 <TextBlock Grid.Row="1" Text="Firmware:" Style="{StaticResource FieldLabel}" />
                 <ComboBox Grid.Row="1" Grid.Column="1" Margin="0,0,0,6"
                           ItemsSource="{Binding Firmware}" SelectedItem="{Binding SelectedFirmware}" />
-                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding FirmwareNotice}" Style="{StaticResource WarningText}" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding FirmwareNotice}" Style="{StaticResource WarningText}" />
 
                 <TextBlock Grid.Row="3" Text="Hardware:" Style="{StaticResource FieldLabel}" />
                 <ComboBox Grid.Row="3" Grid.Column="1" Margin="0,0,0,6"
                           ItemsSource="{Binding Hardware}" SelectedItem="{Binding SelectedHardware}" />
+                <StackPanel Grid.Row="3" Grid.Column="2" Orientation="Horizontal" Margin="0,0,0,6">
+                    <Button Content="New…" Command="{Binding NewHardwareCommand}" Style="{StaticResource SideButton}" ToolTip="Make a new build from the chosen release's defaults" />
+                    <Button Content="Edit…" Command="{Binding EditHardwareCommand}" Style="{StaticResource SideButton}" ToolTip="Change, export or delete this build" />
+                    <Button Content="Import…" Command="{Binding ImportHardwareCommand}" Style="{StaticResource SideButton}" ToolTip="Add a build from a .pbhw file" />
+                </StackPanel>
+                <TextBlock Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding HardwareNotice}" Style="{StaticResource WarningText}" />
 
-                <TextBlock Grid.Row="4" Text="Box:" Style="{StaticResource FieldLabel}" />
-                <ComboBox Grid.Row="4" Grid.Column="1" Margin="0,0,0,6"
+                <TextBlock Grid.Row="5" Text="Box:" Style="{StaticResource FieldLabel}" />
+                <ComboBox Grid.Row="5" Grid.Column="1" Margin="0,0,0,6"
                           ItemsSource="{Binding Boxes}" SelectedItem="{Binding SelectedBox}">
                     <ComboBox.ItemTemplate>
                         <DataTemplate>
@@ -62,9 +74,9 @@
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
-                <Button Grid.Row="4" Grid.Column="2" Content="Refresh" Margin="6,0,0,6"
+                <Button Grid.Row="5" Grid.Column="2" Content="Refresh" Margin="6,0,0,6" HorizontalAlignment="Left"
                         Command="{Binding RefreshBoxesCommand}" ToolTip="Look for boxes again" />
-                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding BoxNotice}" Style="{StaticResource WarningText}" />
+                <TextBlock Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding BoxNotice}" Style="{StaticResource WarningText}" />
             </Grid>
         </GroupBox>
 

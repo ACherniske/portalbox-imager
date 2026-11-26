@@ -20,6 +20,11 @@
     <EmbeddedResource Include="$(EsptoolDir)LICENSE" LogicalName="esptool.LICENSE" Condition="Exists('$(EsptoolDir)LICENSE')" />
   </ItemGroup>
 
+  <!-- The two roots every box trusts, copied from portalbox-firmware v0.2.0 src/certs/github_roots.pem. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Server\Resources\github_roots.pem" LogicalName="github_roots.pem" />
+  </ItemGroup>
+
   <Target Name="CheckEsptool" BeforeTargets="BeforeBuild">
     <Error Condition="!Exists('$(EsptoolDir)esptool.exe') Or !Exists('$(EsptoolDir)LICENSE')"
            Text="esptool is missing from third_party\esptool\. $(EsptoolFetchHint)" />

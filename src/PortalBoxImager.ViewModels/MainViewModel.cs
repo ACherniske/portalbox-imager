@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using PortalBoxImager.Core;
 using PortalBoxImager.Core.Profiles;
 using PortalBoxImager.Core.Releases;
 using PortalBoxImager.Core.Runs;
@@ -28,6 +29,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly IDialogService dialogs;
     private readonly IClipboard clipboard;
     private readonly IShell shell;
+    private readonly EditorServices editors;
     private readonly Func<RunOptions, IReadOnlyList<IRunStep>> plan;
     private int listing;
     private RunViewModel? run;
@@ -35,7 +37,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <param name="plan">The steps for a run's options; by default the new-box or update plan.</param>
     public MainViewModel(
         SiteStore sites, HardwareStore hardware, Core.Runs.Services services,
-        IDialogService dialogs, IClipboard clipboard, IShell shell,
+        IDialogService dialogs, IClipboard clipboard, IShell shell, EditorServices editors,
         Func<RunOptions, IReadOnlyList<IRunStep>>? plan = null)
     {
         this.sites = sites;
@@ -44,6 +46,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         this.dialogs = dialogs;
         this.clipboard = clipboard;
         this.shell = shell;
+        this.editors = editors;
         this.plan = plan ?? (o => o.Mode == RunMode.NewBox ? NewBoxPlan.Steps(o) : UpdatePlan.Steps(o));
         CurrentPage = this;
         IsNewBox = true;
@@ -73,7 +76,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ObservableCollection<FirmwareChoice> Firmware { get; } = [];
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(NewHardwareCommand), nameof(EditHardwareCommand))]
     [NotifyPropertyChangedFor(nameof(LoadAppLabel))]
     public partial FirmwareChoice? SelectedFirmware { get; set; }
 
@@ -89,7 +92,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public ObservableCollection<SiteProfile> Sites { get; } = [];
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(EditSiteCommand))]
     [NotifyPropertyChangedFor(nameof(ReplaceSiteLabel))]
     public partial SiteProfile? SelectedSite { get; set; }
 
@@ -97,7 +100,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ReplaceHardwareLabel))]
+    [NotifyCanExecuteChangedFor(nameof(EditHardwareCommand))]
     public partial HardwareChoice? SelectedHardware { get; set; }
+
+    /// <summary>While a release's settings are fetched for the hardware editor, or why they could not be; else null.</summary>
+    [ObservableProperty]
+    public partial string? HardwareNotice { get; private set; }
 
     // --- box
 
@@ -133,7 +141,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public string LoadAppLabel => $"Load the app from {SelectedFirmware?.Tag ?? "the release"} (keeps the box's settings)";
 
-    public string ReplaceSiteLabel => $"Replace the site settings with {SelectedSite?.Name ?? "the site"}";
+    public string ReplaceSiteLabel => $"Replace the location settings with {SelectedSite?.Name ?? "the location"}";
 
     public string ReplaceHardwareLabel => $"Replace the hardware settings with {(SelectedHardware ?? HardwareChoice.ReleaseDefaults).Name}";
 
@@ -143,11 +151,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Sites.Clear();
         foreach (var site in sites.List())
             Sites.Add(site);
-        Hardware.Clear();
-        Hardware.Add(HardwareChoice.ReleaseDefaults);
-        foreach (var build in hardware.List())
-            Hardware.Add(new HardwareChoice(build.Name, build));
-        SelectedHardware = HardwareChoice.ReleaseDefaults;
+        ReloadHardware(null);
         RefreshBoxes();
 
         var first = Sites.FirstOrDefault();
@@ -201,7 +205,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             ReinstallFirmware,
             DevMode);
         run?.Dispose();
-        run = new RunViewModel(plan(options), options, services);
+        run = new RunViewModel(plan(options), options, services, clipboard);
         await RunToEndAsync(run);
     }
 
@@ -249,8 +253,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         FirmwareNotice = "Looking for releases…";
         try
         {
-            var token = site is null || site.Ota.Token.Length == 0 ? null : site.Ota.Token;
-            var result = await services.Catalog.ListAsync(RepoFor(site), token, site?.Ota.Enabled ?? false, CancellationToken.None);
+            var result = await services.Catalog.ListAsync(RepoFor(site), TokenFor(site), site?.Ota.Enabled ?? false, CancellationToken.None);
             if (mine != listing)
                 return;
             for (var i = 0; i < result.Tags.Count; i++)
@@ -268,7 +271,139 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>The site's update repository, or the firmware's home one.</summary>
+    // --- site and hardware editors
+
+    [RelayCommand]
+    private void NewSite() => OpenSiteEditor(null);
+
+    private bool HasSite => SelectedSite is not null;
+
+    [RelayCommand(CanExecute = nameof(HasSite))]
+    private void EditSite() => OpenSiteEditor(SelectedSite);
+
+    private void OpenSiteEditor(SiteProfile? site)
+    {
+        var editor = new SiteEditorViewModel(site, sites, dialogs, editors);
+        dialogs.Edit(editor);
+        if (editor.SavedId is not null || editor.Deleted)
+            ReloadSites(editor.SavedId);
+    }
+
+    /// <summary>Opens a <c>.pbloc</c>, asking for its passphrase again after a wrong one until it opens or the person stops.</summary>
+    [RelayCommand]
+    private void ImportSite()
+    {
+        const string title = "Import location";
+        var path = dialogs.OpenFile(title, SiteEditorViewModel.FileFilter);
+        if (path is null || ReadFile(title, path) is not { } file)
+            return;
+        while (dialogs.Passphrase(title, $"Enter the passphrase for {Path.GetFileName(path)}.", twice: false) is { } passphrase)
+        {
+            try
+            {
+                var site = SiteExport.Read(file, passphrase);
+                sites.Save(site);
+                ReloadSites(site.Id);
+                return;
+            }
+            catch (WrongPassphraseException e)
+            {
+                if (!dialogs.Confirm(title, $"{e.Message} {e.NextAction}", "Try again", "Cancel"))
+                    return;
+            }
+        }
+    }
+
+    private bool HasRelease => SelectedFirmware is not null;
+
+    [RelayCommand(CanExecute = nameof(HasRelease))]
+    private Task NewHardwareAsync() => OpenHardwareEditorAsync(null);
+
+    private bool CanEditHardware => SelectedFirmware is not null && SelectedHardware?.Profile is not null;
+
+    [RelayCommand(CanExecute = nameof(CanEditHardware))]
+    private Task EditHardwareAsync() => OpenHardwareEditorAsync(SelectedHardware!.Profile);
+
+    /// <summary>Gets the chosen release's pins.py and settings.py (from the cache, or downloaded with the release), then edits.</summary>
+    private async Task OpenHardwareEditorAsync(HardwareProfile? build)
+    {
+        var tag = SelectedFirmware!.Tag;
+        var site = SelectedSite;
+        HardwareNotice = $"Getting {tag}'s settings…";
+        ReleaseFiles files;
+        try
+        {
+            files = await services.Catalog.GetAsync(RepoFor(site), tag, TokenFor(site), null, CancellationToken.None);
+        }
+        catch (ImagerException e)
+        {
+            HardwareNotice = $"Could not get {tag}'s settings: {e.Message} {e.NextAction}";
+            return;
+        }
+
+        HardwareNotice = null;
+        var editor = new HardwareEditorViewModel(build, tag, files.PinsPy, files.SettingsPy, hardware, dialogs);
+        dialogs.Edit(editor);
+        if (editor.SavedId is not null || editor.Deleted)
+            ReloadHardware(editor.SavedId);
+    }
+
+    [RelayCommand]
+    private void ImportHardware()
+    {
+        const string title = "Import hardware build";
+        var path = dialogs.OpenFile(title, HardwareEditorViewModel.FileFilter);
+        if (path is null || ReadFile(title, path) is not { } file)
+            return;
+        try
+        {
+            var build = HardwareExport.Read(file);
+            hardware.Save(build);
+            ReloadHardware(build.Id);
+        }
+        catch (ImagerException e)
+        {
+            dialogs.Inform(title, $"{e.Message} {e.NextAction}");
+        }
+    }
+
+    /// <summary>The file's bytes, or null after telling the person why it could not be read.</summary>
+    private byte[]? ReadFile(string title, string path)
+    {
+        try
+        {
+            return File.ReadAllBytes(path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            dialogs.Inform(title, $"The file could not be read: {e.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>Lists the sites again and picks <paramref name="select"/>, or the first when it is gone or null.</summary>
+    private void ReloadSites(string? select)
+    {
+        var list = sites.List();
+        Sites.Clear();
+        foreach (var site in list)
+            Sites.Add(site);
+        SelectedSite = list.FirstOrDefault(s => s.Id == select) ?? list.FirstOrDefault();
+    }
+
+    /// <summary>Lists the builds again and picks <paramref name="select"/>, or Release defaults when it is gone or null.</summary>
+    private void ReloadHardware(string? select)
+    {
+        Hardware.Clear();
+        Hardware.Add(HardwareChoice.ReleaseDefaults);
+        foreach (var build in hardware.List())
+            Hardware.Add(new HardwareChoice(build.Name, build));
+        SelectedHardware = Hardware.FirstOrDefault(c => select is not null && c.Profile?.Id == select) ?? HardwareChoice.ReleaseDefaults;
+    }
+
+    private static string? TokenFor(SiteProfile? site) => site is null || site.Ota.Token.Length == 0 ? null : site.Ota.Token;
+
+    /// <summary>The location's update repository, or the firmware's home one.</summary>
     private static RepoRef RepoFor(SiteProfile? site) =>
         site is not null && RepoRef.TryParse(site.Ota.Repository, out var repo) ? repo : RepoRef.Default;
 

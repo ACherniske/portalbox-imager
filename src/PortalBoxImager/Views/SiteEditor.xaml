@@ -1,0 +1,219 @@
+<Window x:Class="PortalBoxImager.Views.SiteEditor"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:PortalBoxImager.ViewModels;assembly=PortalBoxImager.ViewModels"
+        xmlns:behaviors="clr-namespace:PortalBoxImager.Behaviors"
+        Title="{Binding Title}" Width="520" Height="520" MinWidth="440" MinHeight="420"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        Background="#F4F4F4">
+    <Grid Margin="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <TabControl Grid.Row="0" Margin="0,0,0,8">
+            <!-- Server: /config/api_config.json -->
+            <TabItem Header="Server">
+                <StackPanel Margin="8">
+                    <GroupBox Header="Location">
+                        <Grid Margin="0,4,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Name:" Style="{StaticResource FieldLabel}" />
+                            <TextBox Grid.Column="1" Margin="0,0,0,6" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="Only this tool shows the name; the box never sees it" />
+                        </Grid>
+                    </GroupBox>
+                    <GroupBox Header="Maker Portal">
+                        <Grid Margin="0,4,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Text="Address:" Style="{StaticResource FieldLabel}" />
+                            <TextBox Grid.Column="1" Margin="0,0,0,6" Text="{Binding ServerUrl, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="For example https://portal.example.edu" />
+                            <Button Grid.Column="2" Content="Test" Style="{StaticResource SideButton}" VerticalAlignment="Top"
+                                    Command="{Binding TestCommand}"
+                                    ToolTip="Check that a box would trust this server's certificate" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding UrlWarning}" Style="{StaticResource WarningText}" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding TestResult}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource NoteText}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding TestPassed}" Value="True">
+                                                <Setter Property="Foreground" Value="#2E6B30" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding TestPassed}" Value="False">
+                                                <Setter Property="Foreground" Value="#B35C00" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </GroupBox>
+                </StackPanel>
+            </TabItem>
+
+            <!-- WiFi: /config/wifi_config.json and /ca-cert.pem -->
+            <TabItem Header="WiFi">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="8">
+                        <GroupBox Header="Network">
+                            <Grid Margin="0,4,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="Network name:" Style="{StaticResource FieldLabel}" />
+                                <TextBox Grid.Column="1" Margin="0,0,0,6" Text="{Binding Ssid, UpdateSourceTrigger=PropertyChanged}" />
+                                <Button Grid.Column="2" Content="Use this PC's WiFi" Style="{StaticResource SideButton}" VerticalAlignment="Top"
+                                        Command="{Binding UsePcWifiCommand}"
+                                        ToolTip="Fill in the network name and security from the WiFi this PC is on (never the password)" />
+
+                                <TextBlock Grid.Row="1" Text="Security:" Style="{StaticResource FieldLabel}" />
+                                <ComboBox Grid.Row="1" Grid.Column="1" Margin="0,0,0,6"
+                                          ItemsSource="{Binding Source={x:Static vm:SiteEditorViewModel.SecurityChoices}}"
+                                          SelectedValuePath="Value" SelectedValue="{Binding Security}" DisplayMemberPath="Label" />
+
+                                <TextBlock Grid.Row="2" Text="Password:" Style="{StaticResource FieldLabel}"
+                                           Visibility="{Binding IsPersonal, Converter={StaticResource BoolToVis}}" />
+                                <behaviors:SecretBox Grid.Row="2" Grid.Column="1" Margin="0,0,0,6"
+                                             Secret="{Binding Password, UpdateSourceTrigger=PropertyChanged}"
+                                             Visibility="{Binding IsPersonal, Converter={StaticResource BoolToVis}}" />
+
+                                <TextBlock Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding WifiNote}" Style="{StaticResource NoteText}" />
+                            </Grid>
+                        </GroupBox>
+
+                        <GroupBox Header="Enterprise sign-in" Visibility="{Binding IsEnterprise, Converter={StaticResource BoolToVis}}">
+                            <Grid Margin="0,4,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="Username:" Style="{StaticResource FieldLabel}" />
+                                <TextBox Grid.Column="1" Grid.ColumnSpan="2" Margin="0,0,0,6" Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}" />
+
+                                <TextBlock Grid.Row="1" Text="Identity:" Style="{StaticResource FieldLabel}" />
+                                <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,0,0,6"
+                                         Text="{Binding Identity, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="The outer identity; leave blank to use the username" />
+
+                                <TextBlock Grid.Row="2" Text="Password:" Style="{StaticResource FieldLabel}" />
+                                <behaviors:SecretBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,0,0,6"
+                                             Secret="{Binding Password, UpdateSourceTrigger=PropertyChanged}" />
+
+                                <TextBlock Grid.Row="3" Text="CA certificate:" Style="{StaticResource FieldLabel}" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CaCertText}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" Margin="0,0,0,6" ToolTip="{Binding CaCertText}" />
+                                <Button Grid.Row="3" Grid.Column="2" Content="Choose…" Style="{StaticResource SideButton}" Margin="6,0,0,6"
+                                        Command="{Binding ChooseCaCertCommand}"
+                                        ToolTip="The certificate file from the people who run the WiFi (.pem, .crt or .cer)" />
+                            </Grid>
+                        </GroupBox>
+
+                        <Expander Header="Advanced" Margin="0,0,0,4">
+                            <Grid Margin="8,6,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="BSSID:" Style="{StaticResource FieldLabel}" />
+                                <TextBox Grid.Column="1" Margin="0,0,0,6" Text="{Binding Bssid, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="Join only this access point, as aa:bb:cc:dd:ee:ff; leave blank to let the box pick" />
+                            </Grid>
+                        </Expander>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- Updates: /config/ota_config.json -->
+            <TabItem Header="Updates">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="8">
+                        <GroupBox Header="Updates">
+                            <Grid Margin="0,4,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <CheckBox Grid.ColumnSpan="2" Content="Boxes install new releases by themselves" Margin="0,0,0,8"
+                                          IsChecked="{Binding UpdatesEnabled}" />
+
+                                <TextBlock Grid.Row="1" Text="Repository:" Style="{StaticResource FieldLabel}" />
+                                <TextBox Grid.Row="1" Grid.Column="1" Margin="0,0,0,6" Text="{Binding Repository, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="The GitHub repository releases come from, as owner/name" />
+
+                                <TextBlock Grid.Row="2" Text="Token:" Style="{StaticResource FieldLabel}" />
+                                <behaviors:SecretBox Grid.Row="2" Grid.Column="1" Margin="0,0,0,6"
+                                             Secret="{Binding Token, UpdateSourceTrigger=PropertyChanged}"
+                                             ToolTip="Only for a private repository; leave blank otherwise" />
+                            </Grid>
+                        </GroupBox>
+
+                        <Expander Header="Advanced" Margin="0,0,0,4">
+                            <StackPanel Margin="8,6,0,0">
+                                <TextBlock Text="Paths an update leaves alone, one per line:" Margin="0,0,0,4" />
+                                <TextBox Height="80" Padding="4,2" VerticalContentAlignment="Top" AcceptsReturn="True"
+                                         VerticalScrollBarVisibility="Auto" FontFamily="Consolas"
+                                         Text="{Binding IgnoreText, UpdateSourceTrigger=PropertyChanged}" />
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+
+        <ItemsControl Grid.Row="1" ItemsSource="{Binding Errors}" Style="{StaticResource ErrorList}" />
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal">
+                <Button Content="Delete" Command="{Binding DeleteCommand}" Margin="0,0,6,0" />
+                <Button Content="Export…" Command="{Binding ExportCommand}"
+                        ToolTip="Save this location to a passphrase-protected file for another PC" />
+            </StackPanel>
+            <TextBlock Grid.Column="1" Text="{Binding Notice}" Style="{StaticResource NoteText}" Margin="8,0" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding Notice}" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal">
+                <Button Content="Save" Command="{Binding SaveCommand}" Style="{StaticResource PrimaryButton}" IsDefault="True" Margin="0,0,6,0" />
+                <Button Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True" Height="28" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

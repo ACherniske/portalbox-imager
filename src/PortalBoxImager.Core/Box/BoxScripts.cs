@@ -155,8 +155,8 @@ public static class BoxScripts
     {
         if (!RepoRef.TryParse(o.Repository, out var repo))
             throw new ImagerException(
-                $"The site's update repository \"{o.Repository}\" is not owner/name.",
-                "Fix the repository in the site's Updates tab.");
+                $"The location's update repository \"{o.Repository}\" is not owner/name.",
+                "Fix the repository in the location's Updates tab.");
 
         return new($"""
             from net import ota
@@ -182,8 +182,8 @@ public static class BoxScripts
         {
             if (string.IsNullOrWhiteSpace(w.Username))
                 throw new ImagerException(
-                    $"The site's WiFi uses {w.Security} but has no username.",
-                    "Add the username in the site's WiFi tab.");
+                    $"The location's WiFi uses {w.Security} but has no username.",
+                    "Add the username in the location's WiFi tab.");
             var method = w.Security switch
             {
                 WifiSecurity.Peap => "set_eap_peap",

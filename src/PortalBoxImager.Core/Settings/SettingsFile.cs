@@ -133,9 +133,10 @@ public sealed class SettingsFile
         return new ApplyResult(sb.ToString(), skipped);
     }
 
+    // A None setting (an optional pin) takes an int, written plain: None was never const(...).
     private static bool Fits(SettingKind kind, SettingValue? value) => (kind, value) switch
     {
-        (SettingKind.Int, SettingValue.Int) => true,
+        (SettingKind.Int or SettingKind.None, SettingValue.Int) => true,
         (SettingKind.Str, SettingValue.Str) => true,
         _ => false,
     };

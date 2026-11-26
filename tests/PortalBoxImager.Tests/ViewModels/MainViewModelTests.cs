@@ -135,7 +135,7 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Null(vm.SelectedSite);
         Assert.Empty(vm.Firmware);
         Assert.Equal(
-            "GitHub has no repository ACherniske/portalbox-firmware, or it is private. Check the repository name and token in the site's Updates tab.",
+            "GitHub has no repository ACherniske/portalbox-firmware, or it is private. Check the repository name and token in the location's Updates tab.",
             vm.FirmwareNotice);
 
         vm.SelectedSite = AppHarness.Site;
@@ -246,7 +246,7 @@ public sealed class MainViewModelTests : IDisposable
         {
             Catalog = new ReleaseCatalog(new GitHubClient(new HttpClient(gated)), new ReleaseCache(h.Run.Paths)),
         };
-        var vm = new MainViewModel(h.Sites, h.Hardware, services, h.Dialogs, h.Clipboard, h.Shell);
+        var vm = new MainViewModel(h.Sites, h.Hardware, services, h.Dialogs, h.Clipboard, h.Shell, h.Editors);
         return vm;
     }
 
@@ -295,7 +295,7 @@ public sealed class MainViewModelTests : IDisposable
         var vm = await h.LoadedAsync();
 
         Assert.Equal("Load the app from v0.2.0 (keeps the box's settings)", vm.LoadAppLabel);
-        Assert.Equal("Replace the site settings with Example Makerspace", vm.ReplaceSiteLabel);
+        Assert.Equal("Replace the location settings with Example Makerspace", vm.ReplaceSiteLabel);
         Assert.Equal("Replace the hardware settings with Release defaults", vm.ReplaceHardwareLabel);
 
         vm.SelectedHardware = vm.Hardware[1];

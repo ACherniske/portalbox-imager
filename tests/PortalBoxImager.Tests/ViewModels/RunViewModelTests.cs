@@ -10,6 +10,7 @@ public sealed class RunViewModelTests : IDisposable
 {
     private readonly RunHarness h = new();
     private readonly List<RunViewModel> runs = [];
+    private readonly FakeClipboard clipboard = new();
 
     public void Dispose()
     {
@@ -20,7 +21,7 @@ public sealed class RunViewModelTests : IDisposable
 
     private RunViewModel Run(params IRunStep[] steps)
     {
-        var run = new RunViewModel(steps, RunHarness.Options(), h.Services);
+        var run = new RunViewModel(steps, RunHarness.Options(), h.Services, clipboard);
         runs.Add(run);
         return run;
     }
@@ -76,6 +77,18 @@ public sealed class RunViewModelTests : IDisposable
 
         Assert.Contains(run.Details, l => l.EndsWith(" --- A", StringComparison.Ordinal));
         Assert.Contains(run.Details, l => l.EndsWith(" hello", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task CopyLog_PutsEveryLineOnTheClipboard()
+    {
+        var run = Run(new ScriptedStep("A", (ctx, _) => { ctx.Log.Write("hello"); return Task.CompletedTask; }));
+        await run.RunAsync();
+
+        run.CopyLogCommand.Execute(null);
+
+        Assert.Equal(string.Join(Environment.NewLine, run.Details) + Environment.NewLine, clipboard.Text);
+        Assert.True(run.Details.Count >= 2);
     }
 
     [Fact]

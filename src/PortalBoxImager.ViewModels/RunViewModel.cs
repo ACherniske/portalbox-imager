@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PortalBoxImager.Core.Logging;
 using PortalBoxImager.Core.Runs;
+using PortalBoxImager.ViewModels.Services;
 
 namespace PortalBoxImager.ViewModels;
 
@@ -20,12 +21,14 @@ public sealed partial class RunViewModel : ObservableObject, IProgress<StepProgr
     private readonly SynchronizationContext? ui = SynchronizationContext.Current;
     private readonly StepRunner runner;
     private readonly RunLog log;
+    private readonly IClipboard clipboard;
     private readonly string stamp;
     private CancellationTokenSource? cancel;
     private bool closed;
 
-    public RunViewModel(IReadOnlyList<IRunStep> steps, RunOptions options, Core.Runs.Services services)
+    public RunViewModel(IReadOnlyList<IRunStep> steps, RunOptions options, Core.Runs.Services services, IClipboard clipboard)
     {
+        this.clipboard = clipboard;
         stamp = services.Time.GetLocalNow().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         LogPath = Path.Combine(services.Paths.Logs, $"{stamp}-{options.Port.PortName}.log");
         log = new RunLog(LogPath, services.Time);
@@ -46,6 +49,11 @@ public sealed partial class RunViewModel : ObservableObject, IProgress<StepProgr
 
     /// <summary>The log lines so far, for Show details.</summary>
     public ObservableCollection<string> Details { get; } = [];
+
+    /// <summary>Puts the log lines so far on the clipboard, one per line.</summary>
+    [RelayCommand]
+    private void CopyLog() =>
+        clipboard.SetText(string.Concat(Details.Select(line => line + Environment.NewLine)));
 
     /// <summary>The title of the step that ran last.</summary>
     [ObservableProperty]

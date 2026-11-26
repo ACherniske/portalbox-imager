@@ -48,7 +48,7 @@ public sealed partial class WriteSettingsStep(bool site, bool hardware) : IRunSt
             if (wifi.Security is WifiSecurity.Peap or WifiSecurity.Ttls)
             {
                 if (string.IsNullOrEmpty(wifi.CaCertPem))
-                    ctx.Log.Write("The site has no CA certificate; the box joins without checking the WiFi server.");
+                    ctx.Log.Write("The location has no CA certificate; the box joins without checking the WiFi server.");
                 else
                     Add("ca-cert.pem", wifi.CaCertPem);
             }
@@ -64,7 +64,7 @@ public sealed partial class WriteSettingsStep(bool site, bool hardware) : IRunSt
             if (box.Has("ca-cert.pem") && !files.Exists(f => f.Path == "ca-cert.pem"))
             {
                 await BoxCalls.ExecAsync(repl, BoxScripts.Remove("ca-cert.pem"), ct);
-                ctx.Log.Write("Removed the earlier site's CA certificate.");
+                ctx.Log.Write("Removed the earlier location's CA certificate.");
             }
 
             await BoxCalls.ExecAsync(repl, BoxScripts.WriteOta(o.Site.Ota), ct);

@@ -1,0 +1,219 @@
+<Window x:Class="PortalBoxImager.Views.HardwareEditor"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="{Binding Title}" Width="760" Height="600" MinWidth="560" MinHeight="420"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner"
+        Background="#F4F4F4">
+    <Window.Resources>
+        <!-- Bold when the value differs from the release's; orange border when another part uses the pin;
+             red border with the reason when it is not valid. -->
+        <Style x:Key="CellText" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="Height" Value="22" />
+            <Setter Property="Margin" Value="2,0" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsChanged}" Value="True">
+                    <Setter Property="FontWeight" Value="Bold" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding HasNote}" Value="True">
+                    <Setter Property="BorderBrush" Value="#B35C00" />
+                    <Setter Property="BorderThickness" Value="2" />
+                    <Setter Property="ToolTip" Value="{Binding Note}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding HasError}" Value="True">
+                    <Setter Property="BorderBrush" Value="Red" />
+                    <Setter Property="BorderThickness" Value="2" />
+                    <Setter Property="ToolTip" Value="{Binding Error}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="CellCombo" TargetType="ComboBox">
+            <Setter Property="Height" Value="22" />
+            <Setter Property="Margin" Value="2,0" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsChanged}" Value="True">
+                    <Setter Property="FontWeight" Value="Bold" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <DataTemplate x:Key="TextCell">
+            <TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource CellText}" />
+        </DataTemplate>
+        <DataTemplate x:Key="FixedCell">
+            <TextBlock Text="{Binding Value}" Foreground="#777777" VerticalAlignment="Center" Margin="6,0" />
+        </DataTemplate>
+        <DataTemplate x:Key="ToggleCell">
+            <CheckBox IsChecked="{Binding IsOn, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" Margin="6,0" />
+        </DataTemplate>
+        <DataTemplate x:Key="ChoiceCell">
+            <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Choice, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource CellCombo}" />
+        </DataTemplate>
+        <DataTemplate x:Key="DurationCell">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="64" />
+                </Grid.ColumnDefinitions>
+                <TextBox Text="{Binding Amount, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource CellText}" />
+                <ComboBox Grid.Column="1" ItemsSource="{Binding Units}" SelectedItem="{Binding Unit, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource CellCombo}" />
+            </Grid>
+        </DataTemplate>
+
+        <!-- The value cell: checkbox, dropdown, time or text, as the row's kind says. -->
+        <DataTemplate x:Key="ValueCell">
+            <ContentControl Content="{Binding}" Focusable="False" IsTabStop="False">
+                <ContentControl.Style>
+                    <Style TargetType="ContentControl">
+                        <Setter Property="ContentTemplate" Value="{StaticResource TextCell}" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Kind}" Value="Toggle">
+                                <Setter Property="ContentTemplate" Value="{StaticResource ToggleCell}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Kind}" Value="Choice">
+                                <Setter Property="ContentTemplate" Value="{StaticResource ChoiceCell}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Kind}" Value="Duration">
+                                <Setter Property="ContentTemplate" Value="{StaticResource DurationCell}" />
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Kind}" Value="Fixed">
+                                <Setter Property="ContentTemplate" Value="{StaticResource FixedCell}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ContentControl.Style>
+            </ContentControl>
+        </DataTemplate>
+
+        <!-- Rows are not selectable: a click only reaches the value's own control. -->
+        <Style x:Key="PlainCell" TargetType="DataGridCell">
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="Transparent" />
+                    <Setter Property="Foreground" Value="Black" />
+                    <Setter Property="BorderBrush" Value="Transparent" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="SettingsGridStyle" TargetType="DataGrid">
+            <Setter Property="AutoGenerateColumns" Value="False" />
+            <Setter Property="CanUserAddRows" Value="False" />
+            <Setter Property="CanUserDeleteRows" Value="False" />
+            <Setter Property="CanUserReorderColumns" Value="False" />
+            <Setter Property="CanUserSortColumns" Value="False" />
+            <Setter Property="HeadersVisibility" Value="Column" />
+            <Setter Property="SelectionUnit" Value="Cell" />
+            <Setter Property="GridLinesVisibility" Value="Horizontal" />
+            <Setter Property="HorizontalGridLinesBrush" Value="#E0E0E0" />
+            <Setter Property="Background" Value="White" />
+            <Setter Property="RowHeight" Value="26" />
+            <Setter Property="BorderBrush" Value="#CCCCCC" />
+            <Setter Property="Margin" Value="4" />
+            <Setter Property="CellStyle" Value="{StaticResource PlainCell}" />
+            <Setter Property="RowStyle">
+                <Setter.Value>
+                    <Style TargetType="DataGridRow">
+                        <Setter Property="ToolTip" Value="{Binding ToolTip}" />
+                    </Style>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="SettingName" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="4,0" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsChanged}" Value="True">
+                    <Setter Property="FontWeight" Value="Bold" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="DefaultText" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#777777" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="4,0" />
+        </Style>
+        <Style x:Key="NoteCell" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#B35C00" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="4,0" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="ToolTip" Value="{Binding Note}" />
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <GroupBox Grid.Row="0" Header="Build">
+            <Grid Margin="0,4,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Name:" Style="{StaticResource FieldLabel}" />
+                <TextBox Grid.Column="1" Margin="0,0,0,6" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" />
+                <TextBlock Grid.Column="2" Text="{Binding Release}" Style="{StaticResource FieldLabel}" Margin="12,0,0,6" Foreground="#555555" />
+            </Grid>
+        </GroupBox>
+
+        <ItemsControl Grid.Row="1" ItemsSource="{Binding Warnings}" Margin="0,0,0,6">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <TextBlock Text="{Binding StringFormat='⚠ {0}'}" Foreground="#B35C00" TextWrapping="Wrap" />
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <TabControl Grid.Row="2" Margin="0,0,0,8">
+            <TabItem Header="Pins" ToolTip="pins.py in the release: which GPIO each part is wired to">
+                <DataGrid ItemsSource="{Binding Pins}" Style="{StaticResource SettingsGridStyle}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Setting" Binding="{Binding Label}" IsReadOnly="True" Width="2*" ElementStyle="{StaticResource SettingName}" />
+                        <DataGridTemplateColumn Header="Value" Width="2*" CellTemplate="{StaticResource ValueCell}" />
+                        <DataGridTextColumn Header="Release default" Binding="{Binding Default}" IsReadOnly="True" Width="*" ElementStyle="{StaticResource DefaultText}" />
+                        <DataGridTextColumn Header="Note" Binding="{Binding Note}" IsReadOnly="True" Width="2*" ElementStyle="{StaticResource NoteCell}" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+            <TabItem Header="Settings" ToolTip="settings.py in the release">
+                <DataGrid ItemsSource="{Binding Settings}" Style="{StaticResource SettingsGridStyle}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Setting" Binding="{Binding Label}" IsReadOnly="True" Width="2*" ElementStyle="{StaticResource SettingName}" />
+                        <DataGridTemplateColumn Header="Value" Width="2*" CellTemplate="{StaticResource ValueCell}" />
+                        <DataGridTextColumn Header="Release default" Binding="{Binding Default}" IsReadOnly="True" Width="*" ElementStyle="{StaticResource DefaultText}" />
+                    </DataGrid.Columns>
+                </DataGrid>
+            </TabItem>
+        </TabControl>
+
+        <ItemsControl Grid.Row="3" ItemsSource="{Binding Errors}" Style="{StaticResource ErrorList}" />
+
+        <Grid Grid.Row="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal">
+                <Button Content="Delete" Command="{Binding DeleteCommand}" Margin="0,0,6,0" />
+                <Button Content="Export…" Command="{Binding ExportCommand}" Margin="0,0,6,0"
+                        ToolTip="Save this build to a file for another PC" />
+                <Button Content="Reset all to release defaults" Command="{Binding ResetAllCommand}" />
+            </StackPanel>
+            <TextBlock Grid.Column="1" Text="{Binding Notice}" Style="{StaticResource NoteText}" Margin="8,0" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding Notice}" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal">
+                <Button Content="Save" Command="{Binding SaveCommand}" Style="{StaticResource PrimaryButton}" IsDefault="True" Margin="0,0,6,0" />
+                <Button Content="Cancel" Command="{Binding CancelCommand}" IsCancel="True" Height="28" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>
