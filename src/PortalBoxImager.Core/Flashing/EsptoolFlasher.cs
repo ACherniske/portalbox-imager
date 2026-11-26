@@ -14,7 +14,7 @@ public sealed class EsptoolFlasher(IProcessRunner runner, string esptoolExe) : I
 {
     private const int FastBaud = 460800;
     private const int SafeBaud = 115200;
-    private const string SeeDetails = "Press Try again; Show details has the installer's output.";
+    private const string SeeDetails = "Press Try Again; Open Log has the installer's output.";
 
     public async Task EraseAsync(string port, RunLog log, IProgress<FlashProgress> progress, CancellationToken ct)
     {
@@ -104,9 +104,9 @@ public sealed class EsptoolFlasher(IProcessRunner runner, string esptoolExe) : I
                 FlashFailure.CannotConnect => new FlashException(
                     FlashFailure.CannotConnect,
                     "The box did not answer the installer.",
-                    "Hold BOOT, tap RESET, release BOOT, then press Try again."),
+                    "Hold BOOT, tap RESET, release BOOT, then press Try Again."),
                 FlashFailure.PortBusy => new FlashException(
-                    FlashFailure.PortBusy, $"Another program is using {port}.", "Close it, then press Try again."),
+                    FlashFailure.PortBusy, $"Another program is using {port}.", "Close it, then press Try Again."),
                 _ => new FlashException(null, otherMessage, SeeDetails),
             };
         }

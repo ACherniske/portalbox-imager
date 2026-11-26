@@ -52,6 +52,6 @@ public sealed class FakeFlasher(FakeBox box) : IFlasher
         ct.ThrowIfCancellationRequested();
         Ports.Add(port);
         if (box.OpenLinks > 0)
-            throw new FlashException(FlashFailure.PortBusy, $"Another program is using {port}.", "Close it, then press Try again.");
+            throw new FlashException(FlashFailure.PortBusy, $"Another program is using {port}.", "Close it, then press Try Again.");
     }
 }

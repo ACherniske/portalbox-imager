@@ -9,12 +9,12 @@ namespace PortalBoxImager.Core.Runs;
 /// </summary>
 public sealed class ReachBoxStep : IRunStep
 {
-    public string Title => "Reach the box";
+    public string Title => "Reach Box";
 
     public async Task RunAsync(RunContext ctx, CancellationToken ct)
     {
         var o = ctx.Options;
-        var release = ctx.Release ?? throw new InvalidOperationException("Reach the box runs after Download.");
+        var release = ctx.Release ?? throw new InvalidOperationException("Reach Box runs after Download.");
         var repl = await ctx.Session.ReplAsync(ct);
         var box = await BoxCalls.ReadBoxAsync(repl, ct);
         ctx.Box = box;
@@ -30,13 +30,13 @@ public sealed class ReachBoxStep : IRunStep
                 throw new ImagerException(
                     $"This box's firmware is too old for {o.Tag}.",
                     o.LoadApp
-                        ? "Tick Reinstall the firmware too, then press Try again."
-                        : "Tick Reinstall the firmware and Load the app, then press Try again.");
+                        ? "Press Start Over, tick Reinstall Firmware, then press Update Box."
+                        : "Press Start Over, tick Reinstall Firmware and Load App, then press Update Box.");
             }
 
             // The app files on the box were built for the old MicroPython, which the new one cannot import.
             if (!o.LoadApp)
-                throw new ImagerException("The app on this box will not run on the new firmware.", "Tick Load the app too, then press Try again.");
+                throw new ImagerException("The app on this box will not run on the new firmware.", "Press Start Over, tick Load App, then press Update Box.");
         }
 
         if (box.DevMode && !o.DevMode)

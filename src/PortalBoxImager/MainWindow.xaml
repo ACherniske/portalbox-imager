@@ -1,12 +1,48 @@
 ﻿<Window x:Class="PortalBoxImager.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:local="clr-namespace:PortalBoxImager"
-        mc:Ignorable="d"
-        Title="Portal Box Imager" Height="450" Width="800">
-    <Grid>
+        xmlns:vm="clr-namespace:PortalBoxImager.ViewModels;assembly=PortalBoxImager.ViewModels"
+        Title="Portal Box Imager" Width="560" Height="540" MinWidth="480" MinHeight="420"
+        WindowStartupLocation="CenterScreen"
+        Background="#F4F4F4">
+    <DockPanel>
+        <StatusBar DockPanel.Dock="Bottom" Height="30" Background="#E9ECEF">
+            <StatusBarItem Margin="5,0,0,0">
+                <!-- What the current page is doing, in a word or two; nothing on the main page. -->
+                <ContentControl Content="{Binding CurrentPage}" Focusable="False">
+                    <ContentControl.Resources>
+                        <DataTemplate DataType="{x:Type vm:MainViewModel}">
+                            <TextBlock />
+                        </DataTemplate>
+                        <DataTemplate DataType="{x:Type vm:RunViewModel}">
+                            <TextBlock x:Name="State" Text="Running" FontSize="11" />
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsRunning}" Value="False">
+                                    <Setter TargetName="State" Property="Text" Value="Stopped" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                        <DataTemplate DataType="{x:Type vm:FinishViewModel}">
+                            <TextBlock Text="Done" FontSize="11" />
+                        </DataTemplate>
+                        <DataTemplate DataType="{x:Type vm:FailureViewModel}">
+                            <TextBlock Text="{Binding Heading}" FontSize="11" />
+                        </DataTemplate>
+                    </ContentControl.Resources>
+                </ContentControl>
+            </StatusBarItem>
+            <StatusBarItem HorizontalAlignment="Right" Margin="0,0,5,0">
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{Binding SelectedBox.PortName}" FontSize="11" />
+                    <TextBlock FontSize="11" Margin="12,0,0,0">
+                        <Hyperlink Command="{Binding AboutCommand}" ToolTip="Version, license and source">
+                            <Run Text="About" />
+                        </Hyperlink>
+                    </TextBlock>
+                </StackPanel>
+            </StatusBarItem>
+        </StatusBar>
 
-    </Grid>
+        <ContentControl Content="{Binding CurrentPage}" Focusable="False" />
+    </DockPanel>
 </Window>

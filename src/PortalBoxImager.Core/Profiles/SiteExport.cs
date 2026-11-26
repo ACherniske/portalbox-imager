@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 namespace PortalBoxImager.Core.Profiles;
 
 /// <summary>
-/// A site as a passphrase-encrypted <c>.pbsite</c> file, to move it to another PC. The envelope is
+/// A site as a passphrase-encrypted <c>.pbloc</c> file, to move it to another PC. The envelope is
 /// <c>{"format":1,"kdf":"PBKDF2-SHA256","iterations":600000,"salt","nonce","ciphertext","tag"}</c>
 /// (base64 fields); the ciphertext is AES-256-GCM over the site JSON with its secrets in clear.
 /// </summary>

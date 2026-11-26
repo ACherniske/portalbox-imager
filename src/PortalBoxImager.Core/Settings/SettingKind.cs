@@ -9,7 +9,7 @@ public enum SettingKind
     /// <summary>A quoted string; takes <see cref="SettingValue.Str"/>.</summary>
     Str,
 
-    /// <summary><c>None</c>; cannot be overridden.</summary>
+    /// <summary><c>None</c>; takes an int override (an optional pin), written plain.</summary>
     None,
 
     /// <summary>Any other expression; shown but never rewritten.</summary>

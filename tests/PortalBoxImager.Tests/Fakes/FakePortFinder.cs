@@ -11,9 +11,12 @@ public sealed class FakePortFinder(BoxPort port) : IPortFinder
 
     public int Finds { get; private set; }
 
-    public bool NativeUsbOnly => false;
+    public bool NativeUsbOnly { get; set; }
 
-    public IReadOnlyList<BoxPort> List() => Present ? [Port] : [];
+    /// <summary>Other boards listed after <see cref="Port"/>.</summary>
+    public List<BoxPort> Others { get; } = [];
+
+    public IReadOnlyList<BoxPort> List() => Present ? [Port, .. Others] : [.. Others];
 
     public BoxPort? Find(BoxPort previous)
     {

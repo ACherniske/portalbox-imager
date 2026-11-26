@@ -38,7 +38,7 @@ public sealed class StepRunnerTests : IDisposable
     [Fact]
     public async Task Runner_StopsAtFailure_ThenResumesFromIt()
     {
-        var failure = new ImagerException("Step B broke.", "Press Try again.");
+        var failure = new ImagerException("Step B broke.", "Press Try Again.");
         var fail = true;
         var a = new ScriptedStep("A");
         var b = new ScriptedStep("B", (_, _) => fail ? throw failure : Task.CompletedTask);
@@ -71,7 +71,7 @@ public sealed class StepRunnerTests : IDisposable
         Assert.False(outcome.Success);
         Assert.Equal(0, outcome.FailedStep);
         Assert.Equal("Something unexpected went wrong.", outcome.Error!.Message);
-        Assert.Equal("Press Try again; Open log has the details.", outcome.Error.NextAction);
+        Assert.Equal("Press Try Again; Open Log has the details.", outcome.Error.NextAction);
         Assert.Same(bug, outcome.Error.InnerException);
         Assert.Contains("index out of range somewhere", h.LogFile());
         Assert.Equal([StepStatus.Failed], runner.Status);
@@ -129,7 +129,7 @@ public sealed class StepRunnerTests : IDisposable
         var failing = new ScriptedStep("Opens then fails", async (ctx, ct) =>
         {
             await ctx.Session.LinkAsync(ct);
-            throw new ImagerException("Broke.", "Press Try again.");
+            throw new ImagerException("Broke.", "Press Try Again.");
         });
 
         await new StepRunner([step]).RunAsync(Ctx(), CancellationToken.None);

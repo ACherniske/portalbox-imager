@@ -15,7 +15,7 @@ public sealed class InstallFirmwareStep(bool checkBox = false) : IRunStep
     private const int Tries = 3;
     private static readonly TimeSpan BetweenTries = TimeSpan.FromSeconds(3);
 
-    public string Title => "Install firmware";
+    public string Title => "Install Firmware";
 
     public async Task RunAsync(RunContext ctx, CancellationToken ct)
     {
@@ -80,6 +80,6 @@ public sealed class InstallFirmwareStep(bool checkBox = false) : IRunStep
         if (box.MpyVersion == release.Bundle.Mpy)
             return;
         ctx.Log.Write($"After flashing, the box runs MicroPython for .mpy {box.MpyVersion}; the release needs {release.Bundle.Mpy}.");
-        throw new ImagerException("The firmware did not install as expected.", "Press Try again.");
+        throw new ImagerException("The firmware did not install as expected.", "Press Try Again.");
     }
 }

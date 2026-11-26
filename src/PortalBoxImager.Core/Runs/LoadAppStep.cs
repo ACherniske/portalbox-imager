@@ -14,7 +14,7 @@ public sealed class LoadAppStep : IRunStep
 {
     private static readonly IReadOnlyDictionary<string, string> NoExtras = new Dictionary<string, string>();
 
-    public string Title => "Load app";
+    public string Title => "Load App";
 
     public async Task RunAsync(RunContext ctx, CancellationToken ct)
     {

@@ -40,7 +40,7 @@ public class BoxInfoTests
     {
         var e = Assert.Throws<ImagerException>(() => BoxInfo.Parse("Traceback (most recent call last):\r\n>>> "));
         Assert.Equal("The box did not answer as expected.", e.Message);
-        Assert.Equal("Press Try again.", e.NextAction);
+        Assert.Equal("Press Try Again.", e.NextAction);
     }
 
     [Theory]

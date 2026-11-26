@@ -108,7 +108,7 @@ public sealed class EsptoolFlasherTests : IDisposable
 
         Assert.Null(e.Kind);
         Assert.Equal("Installing the firmware failed.", e.Message);
-        Assert.Equal("Press Try again; Show details has the installer's output.", e.NextAction);
+        Assert.Equal("Press Try Again; Open Log has the installer's output.", e.NextAction);
     }
 
     [Fact]
@@ -166,7 +166,7 @@ public sealed class EsptoolFlasherTests : IDisposable
         Assert.Single(runner.Calls);
         Assert.Equal(FlashFailure.CannotConnect, e.Kind);
         Assert.Equal("The box did not answer the installer.", e.Message);
-        Assert.Equal("Hold BOOT, tap RESET, release BOOT, then press Try again.", e.NextAction);
+        Assert.Equal("Hold BOOT, tap RESET, release BOOT, then press Try Again.", e.NextAction);
     }
 
     [Fact]
@@ -179,7 +179,7 @@ public sealed class EsptoolFlasherTests : IDisposable
         Assert.Single(runner.Calls);
         Assert.Equal(FlashFailure.PortBusy, e.Kind);
         Assert.Equal("Another program is using COM7.", e.Message);
-        Assert.Equal("Close it, then press Try again.", e.NextAction);
+        Assert.Equal("Close it, then press Try Again.", e.NextAction);
     }
 
     [Fact]
@@ -191,7 +191,7 @@ public sealed class EsptoolFlasherTests : IDisposable
 
         Assert.Single(runner.Calls);
         Assert.Equal("The box was disconnected.", e.Message);
-        Assert.Equal("Plug it back in, then press Try again.", e.NextAction);
+        Assert.Equal("Plug it back in, then press Try Again.", e.NextAction);
     }
 
     [Fact]
@@ -252,7 +252,7 @@ public sealed class EsptoolFlasherTests : IDisposable
         Assert.Single(runner.Calls);
         Assert.Null(e.Kind);
         Assert.Equal("Erasing the box failed.", e.Message);
-        Assert.Equal("Press Try again; Show details has the installer's output.", e.NextAction);
+        Assert.Equal("Press Try Again; Open Log has the installer's output.", e.NextAction);
     }
 
     [Fact]

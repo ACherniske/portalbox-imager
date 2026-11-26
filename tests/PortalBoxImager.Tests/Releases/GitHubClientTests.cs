@@ -166,7 +166,7 @@ public sealed class GitHubClientTests
         var e = await Assert.ThrowsAsync<GitHubException>(() => client.ListReleasesAsync(Repo, token, Ct));
 
         Assert.Equal(GitHubFailure.Other, e.Kind);
-        Assert.Equal("GitHub refused the site's token.", e.Message);
+        Assert.Equal("GitHub refused the location's token.", e.Message);
         Assert.Empty(handler.Requests);
     }
 
@@ -177,7 +177,7 @@ public sealed class GitHubClientTests
 
         Assert.Equal(GitHubFailure.NotFound, e.Kind);
         Assert.Equal("GitHub has no repository o/r, or it is private.", e.Message);
-        Assert.Equal("Check the repository name and token in the site's Updates tab.", e.NextAction);
+        Assert.Equal("Check the repository name and token in the location's Updates tab.", e.NextAction);
     }
 
     [Theory]
@@ -192,7 +192,7 @@ public sealed class GitHubClientTests
         Assert.Equal(GitHubFailure.RateLimited, e.Kind);
         Assert.Equal(reset, e.ResetAt);
         Assert.Equal($"GitHub asked us to wait until {reset.ToLocalTime().ToString("t", CultureInfo.CurrentCulture)}.", e.Message);
-        Assert.Equal("Try again after that time, or add a token to the site.", e.NextAction);
+        Assert.Equal("Try again after that time, or add a token to the location.", e.NextAction);
     }
 
     [Fact]
@@ -221,8 +221,8 @@ public sealed class GitHubClientTests
         var e = await ListFails(FakeHttpHandler.Status(HttpStatusCode.Unauthorized));
 
         Assert.Equal(GitHubFailure.Other, e.Kind);
-        Assert.Equal("GitHub refused the site's token.", e.Message);
-        Assert.Equal("Check the token in the site's Updates tab.", e.NextAction);
+        Assert.Equal("GitHub refused the location's token.", e.Message);
+        Assert.Equal("Check the token in the location's Updates tab.", e.NextAction);
     }
 
     [Fact]

@@ -20,12 +20,12 @@ public sealed partial class WriteSettingsStep(bool site, bool hardware) : IRunSt
 {
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
-    public string Title => "Write settings";
+    public string Title => "Write Settings";
 
     public async Task RunAsync(RunContext ctx, CancellationToken ct)
     {
         var o = ctx.Options;
-        var release = ctx.Release ?? throw new InvalidOperationException("Write settings runs after Download.");
+        var release = ctx.Release ?? throw new InvalidOperationException("Write Settings runs after Download.");
         var repl = await ctx.Session.ReplAsync(ct);
         var box = await BoxCalls.ReadBoxAsync(repl, ct);
 
@@ -48,7 +48,7 @@ public sealed partial class WriteSettingsStep(bool site, bool hardware) : IRunSt
             if (wifi.Security is WifiSecurity.Peap or WifiSecurity.Ttls)
             {
                 if (string.IsNullOrEmpty(wifi.CaCertPem))
-                    ctx.Log.Write("The site has no CA certificate; the box joins without checking the WiFi server.");
+                    ctx.Log.Write("The location has no CA certificate; the box joins without checking the WiFi server.");
                 else
                     Add("ca-cert.pem", wifi.CaCertPem);
             }
@@ -64,7 +64,7 @@ public sealed partial class WriteSettingsStep(bool site, bool hardware) : IRunSt
             if (box.Has("ca-cert.pem") && !files.Exists(f => f.Path == "ca-cert.pem"))
             {
                 await BoxCalls.ExecAsync(repl, BoxScripts.Remove("ca-cert.pem"), ct);
-                ctx.Log.Write("Removed the earlier site's CA certificate.");
+                ctx.Log.Write("Removed the earlier location's CA certificate.");
             }
 
             await BoxCalls.ExecAsync(repl, BoxScripts.WriteOta(o.Site.Ota), ct);
@@ -99,7 +99,7 @@ public sealed partial class WriteSettingsStep(bool site, bool hardware) : IRunSt
     {
         var line = output.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("@@", StringComparison.Ordinal));
         if (line is null || !MacPattern().IsMatch(line[2..]))
-            throw new ImagerException("The box did not answer as expected.", "Press Try again.");
+            throw new ImagerException("The box did not answer as expected.", "Press Try Again.");
         return line[2..];
     }
 
