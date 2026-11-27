@@ -2,6 +2,8 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PortalBoxImager.Core;
+using PortalBoxImager.Core.Cards;
+using PortalBoxImager.Core.Logging;
 using PortalBoxImager.Core.Profiles;
 using PortalBoxImager.Core.Releases;
 using PortalBoxImager.Core.Runs;
@@ -35,6 +37,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private RunViewModel? run;
     private Task<RunOutcome>? runEnd;
     private CheckBoxViewModel? check;
+    private RunLog? cardLog;
     private bool gettingRelease;
 
     /// <param name="plan">The steps for a run's options; by default the new-box or update plan.</param>
@@ -316,8 +319,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             r.CloseLog();
             var ctx = r.Context;
+            // Card Check reopens the run's log (now named by the MAC) and appends to it.
+            CloseCardLog();
+            var cardCheck = new CardCheckViewModel(
+                () => new CardChecker(services, cardLog ??= new RunLog(r.LogPath, services.Time), ctx.Session.Port), clipboard);
             CurrentPage = new FinishViewModel(
-                ctx.Mac, ctx.Startup, ctx.FinalVersion, clipboard, () => CurrentPage = this, () => shell.Open(r.LogPath));
+                ctx.Mac, ctx.Startup, ctx.FinalVersion, cardCheck, clipboard,
+                () =>
+                {
+                    CloseCardLog();
+                    CurrentPage = this;
+                },
+                () => shell.Open(r.LogPath));
             return;
         }
 
@@ -563,6 +576,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return true;
         }
 
+        // A card check paused the box: restart it (a running check is cancelled first).
+        if (CurrentPage is FinishViewModel { CardCheck: var finishCard })
+            return await EndCardCheckAsync(finishCard);
+        if (CurrentPage is CheckBoxViewModel { CardCheck: var checkCard })
+            return await EndCardCheckAsync(checkCard);
+
         if (run is not { IsRunning: true } r || runEnd is not { } end)
             return true;
         if (!dialogs.Confirm(
@@ -584,9 +603,31 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return true;
     }
 
+    // Waits up to 10 s: a port that hangs must not keep the window open for ever.
+    private static async Task<bool> EndCardCheckAsync(CardCheckViewModel cardCheck)
+    {
+        try
+        {
+            await cardCheck.EndAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        catch (TimeoutException)
+        {
+            // The box stays paused until it is power-cycled (the README says so).
+        }
+
+        return true;
+    }
+
+    private void CloseCardLog()
+    {
+        cardLog?.Dispose();
+        cardLog = null;
+    }
+
     public void Dispose()
     {
         run?.Dispose();
         check?.Dispose();
+        CloseCardLog();
     }
 }

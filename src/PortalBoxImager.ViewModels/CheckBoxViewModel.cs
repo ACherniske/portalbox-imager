@@ -3,6 +3,7 @@ using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PortalBoxImager.Core;
+using PortalBoxImager.Core.Cards;
 using PortalBoxImager.Core.Checks;
 using PortalBoxImager.Core.Logging;
 using PortalBoxImager.Core.Releases;
@@ -46,6 +47,7 @@ public sealed partial class CheckBoxViewModel : ObservableObject, IDisposable
         stamp = services.Time.GetLocalNow().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         LogPath = Path.Combine(services.Paths.Logs, $"{stamp}-{request.Port.PortName}.log");
         log = new RunLog(LogPath, services.Time);
+        CardCheck = new CardCheckViewModel(() => new CardChecker(services, log, request.Port), clipboard);
     }
 
     public string LogPath { get; private set; }
@@ -98,6 +100,7 @@ public sealed partial class CheckBoxViewModel : ObservableObject, IDisposable
     /// <summary>Reads the box (again). Null when the page is filled or the read was cancelled; else why it failed.</summary>
     public async Task<ImagerException?> ReadAsync()
     {
+        await CardCheck.EndAsync();   // a paused box holds the port
         cancel?.Dispose();
         cancel = new CancellationTokenSource();
         IsReading = true;
@@ -224,9 +227,13 @@ public sealed partial class CheckBoxViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Card Check on this page's box, writing to this page's log.</summary>
+    public CardCheckViewModel CardCheck { get; }
+
     [RelayCommand]
-    private void Done()
+    private async Task DoneAsync()
     {
+        await CardCheck.EndAsync();
         Close();
         done();
     }

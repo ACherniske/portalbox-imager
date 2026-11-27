@@ -317,6 +317,80 @@ public sealed class CheckBoxViewModelTests : IDisposable
         Assert.Contains("Check Box: reading the box", File.ReadAllText(log));
     }
 
+    // ---- card check on the page
+
+    [Fact]
+    public async Task CardCheck_UsesThePagesLog()
+    {
+        PutMatchingBox();
+        h.Run.Box.CardUid = "23BE9603";
+        var vm = await CheckModeAsync();
+        var page = await CheckAsync(vm);
+
+        await page.CardCheck.CheckCommand.ExecuteAsync(null);
+        await page.DoneCommand.ExecuteAsync(null);
+
+        Assert.Equal(("Accepted", "599692803"), (page.CardCheck.Headline, page.CardCheck.CardNumber));
+        var log = Assert.Single(Directory.EnumerateFiles(h.Run.Paths.Logs));
+        var text = File.ReadAllText(log);
+        Assert.Contains("Card check: card read; Accepted; 60 min time limit", text);
+        Assert.DoesNotContain("23BE9603", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("599692803", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Leaving_CheckPage_RestartsBox()
+    {
+        PutMatchingBox();
+        h.Run.Box.CardUid = "23BE9603";
+        var vm = await CheckModeAsync();
+        var page = await CheckAsync(vm);
+        await page.CardCheck.CheckCommand.ExecuteAsync(null);
+        Assert.True(h.Run.Box.AtRepl);
+        var resets = h.Run.Box.ResetTimes.Count;
+
+        await page.DoneCommand.ExecuteAsync(null);
+
+        Assert.Same(vm, vm.CurrentPage);
+        Assert.Equal((resets + 1, 0, false), (h.Run.Box.ResetTimes.Count, h.Run.Box.OpenLinks, h.Run.Box.AtRepl));
+    }
+
+    [Fact]
+    public async Task ReadingAgain_EndsTheCardCheckFirst()
+    {
+        PutMatchingBox();
+        h.Run.Box.CardUid = "23BE9603";
+        var vm = await CheckModeAsync();
+        var page = await CheckAsync(vm);
+        await page.CardCheck.CheckCommand.ExecuteAsync(null);
+
+        Assert.Null(await page.ReadAsync());   // the card check's port is closed first, so the read can open it
+
+        Assert.Equal((0, false), (h.Run.Box.OpenLinks, h.Run.Box.AtRepl));
+    }
+
+    [Fact]
+    public async Task Closing_DuringACardCheck_CancelsAndRestarts()
+    {
+        PutMatchingBox();
+        h.Run.Box.CardUid = "23BE9603";
+        var vm = await CheckModeAsync();
+        var page = await CheckAsync(vm);
+        h.Run.Box.CommandReceived += code =>
+        {
+            if (code.Contains("detect_card(", StringComparison.Ordinal))
+                h.Run.Box.HoldNextRead = new TaskCompletionSource();
+        };
+        var check = page.CardCheck.CheckCommand.ExecuteAsync(null);
+        Assert.True(page.CardCheck.IsChecking);
+
+        Assert.True(await vm.CloseAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+
+        Assert.True(check.IsCompleted);
+        Assert.Empty(h.Dialogs.Confirms);
+        Assert.Equal((0, false), (h.Run.Box.OpenLinks, h.Run.Box.AtRepl));
+    }
+
     [Fact]
     public async Task LogCannotBeCreated_SaysWhy_StaysOnMain()
     {

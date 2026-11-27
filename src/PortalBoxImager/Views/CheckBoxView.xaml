@@ -1,9 +1,11 @@
 <UserControl x:Class="PortalBoxImager.Views.CheckBoxView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:behaviors="clr-namespace:PortalBoxImager.Behaviors">
+             xmlns:behaviors="clr-namespace:PortalBoxImager.Behaviors"
+             xmlns:views="clr-namespace:PortalBoxImager.Views">
     <Grid Margin="10">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -74,8 +76,13 @@
             </Grid>
         </GroupBox>
 
+        <!-- Tap a card and see what the portal says -->
+        <GroupBox Grid.Row="2" Header="Card Check" Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}">
+            <views:CardCheckPanel DataContext="{Binding CardCheck}" />
+        </GroupBox>
+
         <!-- The box's own event log -->
-        <GroupBox Grid.Row="2" Header="Box Log" Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}"
+        <GroupBox Grid.Row="3" Header="Box Log" Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}"
                   ToolTip="The last 50 lines of the box's event log, in this PC's time">
             <Grid Margin="0,4,0,0">
                 <Border BorderBrush="#CCCCCC" BorderThickness="1" Background="#FAFABA"
@@ -98,7 +105,7 @@
             </Grid>
         </GroupBox>
 
-        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right"
+        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right"
                     Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}">
             <Button Content="Save Box Log…" Command="{Binding SaveBoxLogCommand}" Margin="0,0,8,0" Height="28"
                     ToolTip="Save the box's whole event log (both files) to this PC" />

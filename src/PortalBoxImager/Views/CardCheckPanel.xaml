@@ -1,0 +1,58 @@
+<UserControl x:Class="PortalBoxImager.Views.CardCheckPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- DataContext: a CardCheckViewModel -->
+    <StackPanel Margin="0,4,0,0">
+        <TextBlock TextWrapping="Wrap" Foreground="#555555" Margin="0,0,0,6"
+                   Visibility="{Binding ShowsIntro, Converter={StaticResource BoolToVis}}"
+                   Text="Tap a card on the box's reader to see what the portal says about it. The box pauses its app while you check, and starts it again when you leave this page." />
+
+        <!-- While a check runs -->
+        <StackPanel Margin="0,0,0,6" Visibility="{Binding IsChecking, Converter={StaticResource BoolToVis}}">
+            <TextBlock Text="{Binding Status}" Margin="0,0,0,4" />
+            <ProgressBar Height="16" IsIndeterminate="True" />
+        </StackPanel>
+
+        <!-- The card read -->
+        <Grid Margin="0,0,0,6" Visibility="{Binding HasCard, Converter={StaticResource BoolToVis}}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock VerticalAlignment="Center" TextWrapping="Wrap">
+                <Run Text="Card " /><Run Text="{Binding CardNumber, Mode=OneWay}" FontFamily="Consolas" FontWeight="SemiBold" /><Run Text="  (" /><Run Text="{Binding UidLine, Mode=OneWay}" FontFamily="Consolas" /><Run Text=")" />
+            </TextBlock>
+            <Button Grid.Column="1" Content="Copy" Command="{Binding CopyCardNumberCommand}" Margin="8,0,0,0"
+                    ToolTip="Copy the card number the portal stores for this card" />
+        </Grid>
+
+        <!-- What the portal (or the box) said -->
+        <DockPanel Margin="0,0,0,6" Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}">
+            <TextBlock DockPanel.Dock="Left" Margin="0,0,6,0" FontWeight="SemiBold">
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock">
+                        <Setter Property="Text" Value="✖" />
+                        <Setter Property="Foreground" Value="#C62828" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsGood}" Value="True">
+                                <Setter Property="Text" Value="✔" />
+                                <Setter Property="Foreground" Value="#2E6B30" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
+            <StackPanel>
+                <TextBlock Text="{Binding Headline}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Detail}" Style="{StaticResource NoteText}" Margin="0,2,0,0" />
+            </StackPanel>
+        </DockPanel>
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="Cancel" Command="{Binding CheckCancelCommand}" Margin="0,0,8,0" Height="28"
+                    Visibility="{Binding IsChecking, Converter={StaticResource BoolToVis}}" />
+            <Button Content="{Binding CheckButtonText}" Command="{Binding CheckCommand}" Height="28"
+                    ToolTip="Reads one card and asks the server about it. An accepted card shows on the portal as a session of about a second." />
+        </StackPanel>
+    </StackPanel>
+</UserControl>
