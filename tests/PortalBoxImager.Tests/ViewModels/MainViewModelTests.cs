@@ -487,8 +487,9 @@ public sealed class MainViewModelTests : IDisposable
 
     // --- closing the window
 
-    private static ScriptedStep Endless(Action? stopped = null) => new("Download", async (_, ct) =>
+    private static ScriptedStep Endless(Action? stopped = null, TaskCompletionSource? started = null) => new("Download", async (_, ct) =>
     {
+        started?.TrySetResult();
         try
         {
             await Task.Delay(Timeout.Infinite, ct);
@@ -532,9 +533,12 @@ public sealed class MainViewModelTests : IDisposable
     public async Task Close_WhileRunning_Confirmed_WaitsForTheStepToStop()
     {
         var stopped = false;
-        h.Steps = _ => [Endless(() => stopped = true)];
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        h.Steps = _ => [Endless(() => stopped = true, started)];
         var vm = await h.LoadedAsync();
         var running = vm.StartCommand.ExecuteAsync(null);
+        // A cancel before the step is on a thread skips it (nothing to stop), so wait until it runs.
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         var close = await vm.CloseAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
