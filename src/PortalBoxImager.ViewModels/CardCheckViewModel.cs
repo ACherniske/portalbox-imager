@@ -24,6 +24,9 @@ public sealed partial class CardCheckViewModel(Func<CardChecker> start, IClipboa
     private bool answered;
     private bool failed;
 
+    // EndAsync is closing the checker: a press now would make one nobody ends.
+    private bool ending;
+
     /// <summary>What the box is doing while a check runs ("Joining WiFi…"), else empty.</summary>
     [ObservableProperty]
     public partial string Status { get; private set; } = "";
@@ -65,9 +68,13 @@ public sealed partial class CardCheckViewModel(Func<CardChecker> start, IClipboa
     /// <summary>"Card Check", then "Check Another Card" once a card was read; "Try Again" after a failure (its next action says so).</summary>
     public string CheckButtonText => failed ? "Try Again" : answered ? "Check Another Card" : "Card Check";
 
-    [RelayCommand(IncludeCancelCommand = true)]
+    private bool CanCheck() => !ending;
+
+    [RelayCommand(CanExecute = nameof(CanCheck), IncludeCancelCommand = true)]
     private async Task CheckAsync(CancellationToken ct)
     {
+        if (ending)
+            return;
         IsChecking = true;
         Clear();
         try
@@ -135,17 +142,31 @@ public sealed partial class CardCheckViewModel(Func<CardChecker> start, IClipboa
     /// </summary>
     public async Task EndAsync()
     {
-        if (CheckCommand.IsRunning)
+        SetEnding(true);
+        try
         {
-            CheckCommand.Cancel();
-            await CheckCommand.ExecutionTask!;
-        }
+            if (CheckCommand.IsRunning)
+            {
+                CheckCommand.Cancel();
+                await CheckCommand.ExecutionTask!;
+            }
 
-        if (checker is { } c)
-        {
-            checker = null;
-            await c.DisposeAsync();
+            if (checker is { } c)
+            {
+                checker = null;
+                await c.DisposeAsync();
+            }
         }
+        finally
+        {
+            SetEnding(false);
+        }
+    }
+
+    private void SetEnding(bool value)
+    {
+        ending = value;
+        CheckCommand.NotifyCanExecuteChanged();
     }
 
     private void OnUi(Action update)

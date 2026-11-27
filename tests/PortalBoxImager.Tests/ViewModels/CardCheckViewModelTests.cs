@@ -231,7 +231,7 @@ public sealed class CardCheckViewModelTests : IAsyncDisposable
         await check;
 
         Assert.Equal((false, false, true, "Card Check", ""), (vm.IsChecking, vm.HasResult, vm.ShowsIntro, vm.CheckButtonText, vm.Status));
-        Assert.Equal((0, false), (h.Box.OpenLinks, h.Box.AtRepl));   // the checker restarted the box
+        Assert.Equal((0, true), (h.Box.OpenLinks, h.Box.AtRepl));   // paused again until the page is left
     }
 
     [Fact]
@@ -259,6 +259,33 @@ public sealed class CardCheckViewModelTests : IAsyncDisposable
         Assert.True(check.IsCompleted);
         Assert.False(vm.IsChecking);
         Assert.Equal((0, false), (h.Box.OpenLinks, h.Box.AtRepl));
+        Assert.Equal(3, h.Box.ResetTimes.Count);   // the stop, the stop again after the cancel, one restart
+    }
+
+    [Fact]
+    public async Task PressWhileEnding_StartsNoChecker()
+    {
+        await Check();
+        var buttonStates = new List<bool>();
+        vm.CheckCommand.CanExecuteChanged += (_, _) => buttonStates.Add(vm.CheckCommand.CanExecute(null));
+        bool? couldPress = null;
+        List<bool>? beforePress = null;
+        h.Log.LineWritten += line =>
+        {
+            if (couldPress is null && line.EndsWith("Restarting the box.", StringComparison.Ordinal))   // End is restarting the box
+            {
+                couldPress = vm.CheckCommand.CanExecute(null);
+                beforePress = [.. buttonStates];
+                vm.CheckCommand.Execute(null);
+            }
+        };
+
+        await vm.EndAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.False(couldPress);
+        Assert.Equal((1, 0, false), (started, h.Box.OpenLinks, h.Box.AtRepl));
+        Assert.Equal([false], beforePress);   // the button greyed out as End began
+        Assert.True(buttonStates[^1]);        // and usable again once it is done (Read Again)
     }
 
     [Fact]

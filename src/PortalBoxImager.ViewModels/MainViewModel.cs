@@ -38,6 +38,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private Task<RunOutcome>? runEnd;
     private CheckBoxViewModel? check;
     private RunLog? cardLog;
+
+    // The card check end a close started: a second close does not wait for it again.
+    private Task? cardCheckEnd;
     private bool gettingRelease;
 
     /// <param name="plan">The steps for a run's options; by default the new-box or update plan.</param>
@@ -603,12 +606,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return true;
     }
 
-    // Waits up to 10 s: a port that hangs must not keep the window open for ever.
-    private static async Task<bool> EndCardCheckAsync(CardCheckViewModel cardCheck)
+    // Waits up to 10 s: a port that hangs must not keep the window open for ever. When an earlier
+    // close is still waiting on (or gave up on) the end, the window closes at once: waiting again
+    // would start over each time the window closes after that wait.
+    private async Task<bool> EndCardCheckAsync(CardCheckViewModel cardCheck)
     {
+        if (cardCheckEnd is { IsCompleted: false })
+            return true;
+        cardCheckEnd = cardCheck.EndAsync();
         try
         {
-            await cardCheck.EndAsync().WaitAsync(TimeSpan.FromSeconds(10));
+            await cardCheckEnd.WaitAsync(TimeSpan.FromSeconds(10));
         }
         catch (TimeoutException)
         {

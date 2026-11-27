@@ -86,11 +86,15 @@ public sealed class ScriptedSerialLink(ManualTime time, string portName = "COM7"
         return Task.FromResult(Bytes(chunk));
     }
 
+    /// <summary>Queued by every reset, as a box prints while it boots.</summary>
+    public string? OnReset { get; set; }
+
     public void PulseReset()
     {
         if (Fail is not null)
             throw Fail;
         Resets++;
+        pending.Append(OnReset);
     }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;

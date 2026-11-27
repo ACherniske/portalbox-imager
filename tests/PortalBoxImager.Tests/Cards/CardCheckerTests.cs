@@ -15,6 +15,7 @@ public sealed class CardCheckerTests : IAsyncDisposable
 
     private readonly RunHarness h = new();
     private readonly List<string> lines = [];
+    private readonly List<(string Line, TimeSpan At)> timed = [];
     private readonly List<(string Status, TimeSpan At)> statuses = [];
     private readonly CardChecker checker;
 
@@ -22,7 +23,11 @@ public sealed class CardCheckerTests : IAsyncDisposable
     {
         h.PutBoxInService();
         h.Box.CardUid = Uid;
-        h.Log.LineWritten += line => lines.Add(line[Stamp..]);
+        h.Log.LineWritten += line =>
+        {
+            lines.Add(line[Stamp..]);
+            timed.Add((line[Stamp..], h.Time.Elapsed));
+        };
         checker = new CardChecker(h.Services, h.Log, RunHarness.Port);
     }
 
@@ -40,6 +45,10 @@ public sealed class CardCheckerTests : IAsyncDisposable
     private int Ran(string text) => h.Box.Commands.Count(c => c.Contains(text, StringComparison.Ordinal));
 
     private TimeSpan StatusAt(string status) => statuses.Last(s => s.Status == status).At;
+
+    private TimeSpan LineAt(string start) => timed.Last(t => t.Line.StartsWith(start, StringComparison.Ordinal)).At;
+
+    private const string PausedAgain = "Card check: the box is paused again (its output while stopping is not logged).";
 
     [Fact]
     public async Task FirstCheck_StopsJoinsWifiAndReads()
@@ -152,7 +161,7 @@ public sealed class CardCheckerTests : IAsyncDisposable
 
         await Assert.ThrowsAsync<BoxNoAnswerException>(() => Check());
 
-        var took = h.Time.Elapsed - StatusAt("Joining WiFi…");
+        var took = LineAt("Box went quiet") - StatusAt("Joining WiFi…");
         Assert.InRange(took, TimeSpan.FromSeconds(150), TimeSpan.FromSeconds(151));
         Assert.Equal(0, h.Box.OpenLinks);
     }
@@ -164,15 +173,55 @@ public sealed class CardCheckerTests : IAsyncDisposable
 
         await Assert.ThrowsAsync<BoxNoAnswerException>(() => Check());
 
-        var took = h.Time.Elapsed - StatusAt("Tap a card on the box…");
+        var took = LineAt("Box went quiet") - StatusAt("Tap a card on the box…");
         Assert.InRange(took, TimeSpan.FromSeconds(40), TimeSpan.FromSeconds(41));
         Assert.Equal(0, h.Box.OpenLinks);
         Assert.Equal(2, h.Box.ResetTimes.Count);   // reset at once, so the script stops
-        Assert.False(h.Box.AtRepl);
+        Assert.True(h.Box.AtRepl);                 // and stopped again: its app would act on a card on the reader
+        Assert.Contains(PausedAgain, lines);
+        Assert.Single(lines, l => l.StartsWith("Box output while stopping:", StringComparison.Ordinal));   // the first stop only
 
         await checker.EndAsync();
 
-        Assert.Equal((2, 1), (h.Box.ResetTimes.Count, h.Box.Opens));   // already in its app
+        Assert.Equal((3, 2), (h.Box.ResetTimes.Count, h.Box.Opens));   // End restarts it once
+        Assert.False(h.Box.AtRepl);
+    }
+
+    [Fact]
+    public async Task PythonError_LeavesTheBoxPaused_EndRestartsIt()
+    {
+        h.Box.FailOn = Card;
+
+        await Assert.ThrowsAsync<BoxScriptException>(() => Check());
+
+        Assert.True(h.Box.AtRepl);
+        Assert.Equal((2, 0), (h.Box.ResetTimes.Count, h.Box.OpenLinks));
+
+        await checker.EndAsync();
+
+        Assert.Equal(3, h.Box.ResetTimes.Count);
+        Assert.False(h.Box.AtRepl);
+    }
+
+    [Fact]
+    public async Task PauseAgainFails_IsLogged_EndStillRestarts()
+    {
+        h.Box.QuietOn = Card;
+        h.Box.CommandReceived += code =>
+        {
+            if (code.Contains(Card, StringComparison.Ordinal))
+                h.Box.RefuseRepl = 1;   // the next stop's probe goes unanswered
+        };
+
+        await Assert.ThrowsAsync<BoxNoAnswerException>(() => Check());   // the check's own failure, not the stop's
+
+        Assert.Contains(lines, l => l.StartsWith("Card check: could not stop the box at its prompt again: ", StringComparison.Ordinal));
+        Assert.Equal(0, h.Box.OpenLinks);
+
+        await checker.EndAsync();
+
+        Assert.Equal(3, h.Box.ResetTimes.Count);
+        Assert.False(h.Box.AtRepl);
     }
 
     [Fact]
@@ -246,7 +295,7 @@ public sealed class CardCheckerTests : IAsyncDisposable
         var r = await Check();
 
         Assert.Equal(CardOutcome.Accepted, r.Outcome);
-        Assert.Equal((3, 2, 2), (h.Box.ResetTimes.Count, Ran(Wifi), h.Box.Opens));   // stop, reset after the failure, stop
+        Assert.Equal((3, 2, 2), (h.Box.ResetTimes.Count, Ran(Wifi), h.Box.Opens));   // stop, stop again after the failure, stop
     }
 
     [Fact]
@@ -334,7 +383,7 @@ public sealed class CardCheckerTests : IAsyncDisposable
 
         Assert.Equal((2, 2, 0), (h.Box.ResetTimes.Count, h.Box.Opens, h.Box.OpenLinks));
         Assert.False(h.Box.AtRepl);
-        Assert.DoesNotContain(lines, l => l.StartsWith("Card check: could not restart", StringComparison.Ordinal));   // no try on the dead link
+        Assert.DoesNotContain(lines, l => l.StartsWith("Card check: could not", StringComparison.Ordinal));   // no try on the dead link
     }
 
     [Fact]
@@ -349,10 +398,11 @@ public sealed class CardCheckerTests : IAsyncDisposable
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Check(cts.Token));
         Assert.Equal(0, h.Box.OpenLinks);
+        Assert.True(h.Box.AtRepl);
 
         await checker.EndAsync();
 
-        Assert.Equal(2, h.Box.ResetTimes.Count);
+        Assert.Equal(3, h.Box.ResetTimes.Count);
         Assert.False(h.Box.AtRepl);
         Assert.Equal(0, h.Box.OpenLinks);
     }

@@ -15,6 +15,7 @@ public sealed partial class RawRepl(ISerialLink link, RunLog log, TimeProvider? 
     private const byte CtrlA = 0x01, CtrlB = 0x02, CtrlC = 0x03, CtrlD = 0x04;
     private const int ChunkBytes = 256;
 
+    private static readonly TimeSpan DrainFor = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan CtrlCEvery = TimeSpan.FromMilliseconds(100);
     private static readonly TimeSpan CtrlCFor = TimeSpan.FromSeconds(4);
     private static readonly TimeSpan AfterCtrlB = TimeSpan.FromMilliseconds(300);
@@ -44,13 +45,26 @@ public sealed partial class RawRepl(ISerialLink link, RunLog log, TimeProvider? 
     /// <summary>
     /// The firmware's <c>to_repl</c>: reset the box, then Ctrl-C every 100 ms for 4 s to stop
     /// <c>main.py</c> in its safe-mode wait, Ctrl-B for the normal prompt, and check it answers.
+    /// What the box sent before the reset (a running app prints the UID of a card it reads) is
+    /// thrown away unlogged; what it prints while stopping is logged.
     /// </summary>
-    public async Task StopAtReplAsync(CancellationToken ct)
+    public Task StopAtReplAsync(CancellationToken ct) => StopAtReplAsync(logOutput: true, ct);
+
+    /// <summary>
+    /// <see cref="StopAtReplAsync(CancellationToken)"/>; with <paramref name="logOutput"/> false
+    /// the log gets only the size of what the box printed while stopping (a late hidden reply).
+    /// </summary>
+    public async Task StopAtReplAsync(bool logOutput, CancellationToken ct)
     {
         inRaw = false;
         unsure = false;   // the reset ends whatever was running
-        received.Clear();
         log.Write("Restarting the box and stopping it at the MicroPython prompt.");
+
+        received.Clear();
+        await ReadForAsync(DrainFor, ct);
+        if (received.Count > 0)
+            log.Write($"Box output before the restart not logged ({received.Count} bytes)");
+        received.Clear();
 
         LinkCalls.PulseReset(link);
         var start = clock.GetTimestamp();
@@ -65,7 +79,9 @@ public sealed partial class RawRepl(ISerialLink link, RunLog log, TimeProvider? 
         await LinkCalls.WriteAsync(link, Encoding.UTF8.GetBytes(Probe), ct);
         var answered = await ReadUntilAsync(() => IndexOf(ProbeAnswer, 0) >= 0, ProbeWait, ct);
 
-        log.Write("Box output while stopping:\n" + Received(0, received.Count));
+        log.Write(logOutput
+            ? "Box output while stopping:\n" + Received(0, received.Count)
+            : $"Box output while stopping not logged ({received.Count} bytes)");
         if (!answered)
             throw new NoReplException();
     }

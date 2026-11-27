@@ -712,6 +712,32 @@ public sealed class MainViewModelTests : IDisposable
 
         Assert.True(check.IsCompleted);
         Assert.Equal((0, false), (h.Run.Box.OpenLinks, h.Run.Box.AtRepl));
+        Assert.Equal(3, h.Run.Box.ResetTimes.Count);   // the stop, the stop again after the cancel, one restart
+    }
+
+    [Fact]
+    public async Task Closing_Again_WhileACardCheckEndHangs_ClosesAtOnce()
+    {
+        var (vm, finish) = await FinishedWithACardAsync();
+        var hung = new TaskCompletionSource();
+        h.Run.Box.HoldIgnoresCancel = true;   // a port that hangs after an unplug
+        h.Run.Box.CommandReceived += code =>
+        {
+            if (code.Contains("detect_card(", StringComparison.Ordinal))
+                h.Run.Box.HoldNextRead = hung;
+        };
+        var check = finish.CardCheck.CheckCommand.ExecuteAsync(null);
+        Assert.True(finish.CardCheck.IsChecking);
+
+        var first = vm.CloseAsync();   // waits up to 10 s for the check to stop
+        Assert.False(first.IsCompleted);
+        var second = vm.CloseAsync();  // the window closing again (after that wait, or a second click)
+
+        Assert.True(second.IsCompleted, "the second close must not wait again");
+        Assert.True(await second);
+
+        hung.SetResult();
+        await Task.WhenAll(first, check).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
 
     [Fact]

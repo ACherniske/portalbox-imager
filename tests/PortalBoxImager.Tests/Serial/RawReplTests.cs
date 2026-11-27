@@ -62,7 +62,7 @@ public sealed class RawReplTests : IDisposable
     public async Task StopAtRepl_KeepsSendingCtrlCForFourSecondsWhileTheBoxTalks()
     {
         link.MaxChunk = 16;
-        link.Emit(Fixture.Text("boot", "boot-ok.txt"));
+        link.OnReset = Fixture.Text("boot", "boot-ok.txt");
         link.On(Probe, "REPL OK\r\n");
 
         await repl.StopAtReplAsync(CancellationToken.None);
@@ -100,12 +100,59 @@ public sealed class RawReplTests : IDisposable
     [Fact]
     public async Task StopAtRepl_LogsWhatTheBoxPrinted()
     {
-        link.Emit("[BOOT] PortalBox bootloader starting...\r\n");
+        link.OnReset = "[BOOT] PortalBox bootloader starting...\r\n";
         link.On(Probe, "REPL OK\r\n");
 
         await repl.StopAtReplAsync(CancellationToken.None);
 
         Assert.Contains("[BOOT] PortalBox bootloader starting...", LogText);
+    }
+
+    [Fact]
+    public async Task StopAtRepl_WhatTheAppSentBeforeTheReset_IsNotLogged()
+    {
+        link.Emit("[RFID] Card detected: 23BE9603\r\n");   // printed by the running app, waiting in the bridge
+        link.OnReset = "[BOOT] PortalBox bootloader starting...\r\n";
+        link.On(Probe, "REPL OK\r\n");
+
+        await repl.StopAtReplAsync(CancellationToken.None);
+
+        Assert.DoesNotContain("23BE9603", LogText, StringComparison.Ordinal);
+        Assert.Contains("Box output before the restart not logged (32 bytes)", LogText, StringComparison.Ordinal);
+        Assert.Contains("[BOOT] PortalBox bootloader starting...", LogText);
+    }
+
+    [Fact]
+    public async Task StopAtRepl_NothingBeforeTheReset_NoLine()
+    {
+        link.On(Probe, "REPL OK\r\n");
+
+        await repl.StopAtReplAsync(CancellationToken.None);
+
+        Assert.DoesNotContain(log.Lines, l => l.Contains("before the restart", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task StopAtRepl_OutputNotLogged_LogsOnlyItsSize()
+    {
+        link.OnReset = "OK@@CARD 23BE9603 599692803\r\n";   // a late reply released by the reset
+        link.On(Probe, "REPL OK\r\n");
+
+        await repl.StopAtReplAsync(logOutput: false, CancellationToken.None);
+
+        Assert.DoesNotContain("23BE9603", LogText, StringComparison.Ordinal);
+        Assert.DoesNotContain("Box output while stopping:", LogText, StringComparison.Ordinal);
+        Assert.Contains("Box output while stopping not logged (", LogText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task StopAtRepl_OutputNotLogged_NoAnswer_StillRaisesNoRepl()
+    {
+        link.OnReset = "OK@@CARD 23BE9603 599692803\r\n";
+
+        await Assert.ThrowsAsync<NoReplException>(() => repl.StopAtReplAsync(logOutput: false, CancellationToken.None));
+
+        Assert.DoesNotContain("23BE9603", LogText, StringComparison.Ordinal);
     }
 
     // ---- Exec
@@ -542,7 +589,7 @@ public sealed class RawReplTests : IDisposable
     [Fact]
     public async Task Exec_BannerFromBeforeCtrlA_DoesNotCount()
     {
-        link.Emit("raw REPL; CTRL-B to exit\r\n>");
+        link.OnReset = "raw REPL; CTRL-B to exit\r\n>";
         link.On(Probe, "REPL OK\r\n");
         await repl.StopAtReplAsync(CancellationToken.None);
 

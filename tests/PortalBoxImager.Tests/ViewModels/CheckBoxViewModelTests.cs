@@ -411,9 +411,16 @@ public sealed class CheckBoxViewModelTests : IDisposable
     {
         PutMatchingBox();
         var vm = await CheckModeAsync();
-        h.Run.Box.HoldNextRead = new TaskCompletionSource();   // never answers by itself
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        h.Run.Box.CommandReceived += _ =>
+        {
+            if (held.TrySetResult())
+                h.Run.Box.HoldNextRead = new TaskCompletionSource();   // the box is stopped; its answer never comes
+        };
         var start = vm.StartCommand.ExecuteAsync(null);
         var page = Assert.IsType<CheckBoxViewModel>(vm.CurrentPage);
+        await Task.WhenAny(held.Task, start).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.True(held.Task.IsCompleted, "the check never sent a command");
         Assert.True(page.IsReading);
 
         var close = await vm.CloseAsync();

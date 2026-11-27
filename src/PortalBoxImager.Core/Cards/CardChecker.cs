@@ -9,9 +9,9 @@ namespace PortalBoxImager.Core.Cards;
 /// Card Check on one page: the first check pauses the box at its prompt and joins WiFi with the
 /// box's own settings; later checks reuse that pause; <see cref="EndAsync"/> restarts the box into
 /// its app. The run log says what each check found, never the card number or UID. After any
-/// failure the box is reset (stopping a command still running), its output thrown away unlogged
-/// for <see cref="DiscardFor"/>, and the port closed, so no later reader sees the rest of a hidden
-/// reply; the next check pauses the box again.
+/// failure the box is stopped at its prompt again (the reset ends a command still running), with
+/// its output unlogged, and the port closed, so no later reader sees the rest of a hidden reply and
+/// the box's app never runs while the page is open; the next check pauses the box again.
 /// </summary>
 public sealed class CardChecker(Services services, RunLog log, BoxPort port) : IAsyncDisposable
 {
@@ -23,9 +23,6 @@ public sealed class CardChecker(Services services, RunLog log, BoxPort port) : I
 
     /// <summary>The card wait plus the server's answer and ending its session.</summary>
     public static readonly TimeSpan CardTimeout = TimeSpan.FromSeconds(40);
-
-    /// <summary>How long box output is thrown away after a failure's reset.</summary>
-    public static readonly TimeSpan DiscardFor = TimeSpan.FromMilliseconds(300);
 
     private const string WifiMarker = "@@WIFI ";
 
@@ -76,26 +73,24 @@ public sealed class CardChecker(Services services, RunLog log, BoxPort port) : I
     }
 
     // A failed command may still be running, and its reply (a hidden one holds the card) can wait in
-    // the USB bridge past a close until the port opens again: reset the box to stop it, and throw
-    // away what arrives for a while, unlogged. The box then boots into its app.
+    // the USB bridge past a close until the port opens again: stop the box at its prompt again on
+    // this link, its output unlogged. The reset ends the command and the stop reads what was held.
+    // The box stays paused, not in its app (which would act on a card left on the reader), until
+    // End restarts it; even when this stop fails, End resets the box once more.
     private async Task StopScriptAsync(Exception failure)
     {
         if (!paused || failure is BoxDisconnectedException)
             return;
         try
         {
-            var link = await session.RestartAsync(CancellationToken.None);
-            paused = false;
-            var start = services.Time.GetTimestamp();
-            TimeSpan left;
-            while ((left = DiscardFor - services.Time.GetElapsedTime(start)) > TimeSpan.Zero)
-                await LinkCalls.ReadAsync(link, left, CancellationToken.None);
-            log.Write("Card check: the box is starting its app again (its output for a moment is not logged).");
+            var link = await session.LinkAsync(CancellationToken.None);
+            await new RawRepl(link, log, services.Time).StopAtReplAsync(logOutput: false, CancellationToken.None);
+            log.Write("Card check: the box is paused again (its output while stopping is not logged).");
         }
         catch (Exception e) when (e is ImagerException or IOException or InvalidOperationException
                                       or UnauthorizedAccessException)
         {
-            log.Write($"Card check: could not restart the box: {e.Message}");
+            log.Write($"Card check: could not stop the box at its prompt again: {e.Message}");
         }
     }
 
