@@ -16,6 +16,12 @@ public sealed record BoxCommand(string Code, IReadOnlyList<string> Secrets)
     /// </summary>
     public string? LogText { get; init; }
 
+    /// <summary>
+    /// False keeps the box's reply out of the run log (card numbers and UIDs): the log gets its
+    /// length only, and a Python error's text is masked. The reply itself is returned unchanged.
+    /// </summary>
+    public bool LogReply { get; init; } = true;
+
     // The code can hold secrets; its text form says only how big it is.
     private bool PrintMembers(StringBuilder builder)
     {

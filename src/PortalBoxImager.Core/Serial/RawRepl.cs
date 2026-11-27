@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 using PortalBoxImager.Core.Box;
 using PortalBoxImager.Core.Logging;
 
@@ -9,7 +10,7 @@ namespace PortalBoxImager.Core.Serial;
 /// one whole entry (so the run log can mask secrets), with the command's secrets registered first.
 /// All waiting happens in <see cref="ISerialLink.ReadAsync"/>; <c>time</c> only measures it.
 /// </summary>
-public sealed class RawRepl(ISerialLink link, RunLog log, TimeProvider? time = null)
+public sealed partial class RawRepl(ISerialLink link, RunLog log, TimeProvider? time = null)
 {
     private const byte CtrlA = 0x01, CtrlB = 0x02, CtrlC = 0x03, CtrlD = 0x04;
     private const int ChunkBytes = 256;
@@ -35,6 +36,10 @@ public sealed class RawRepl(ISerialLink link, RunLog log, TimeProvider? time = n
     // A command ended without its whole reply (cancelled, timed out, box lost): it may still be
     // running, or half its code may sit in the box's input line.
     private bool unsure;
+
+    // A command whose reply stays out of the log ended that way: the rest of its reply may still
+    // arrive, so box output is not logged until the raw banner shows everything before it is gone.
+    private bool hiddenTail;
 
     /// <summary>
     /// The firmware's <c>to_repl</c>: reset the box, then Ctrl-C every 100 ms for 4 s to stop
@@ -88,6 +93,7 @@ public sealed class RawRepl(ISerialLink link, RunLog log, TimeProvider? time = n
         {
             inRaw = false;
             unsure = true;
+            hiddenTail |= !cmd.LogReply;
             throw;
         }
     }
@@ -113,22 +119,51 @@ public sealed class RawRepl(ISerialLink link, RunLog log, TimeProvider? time = n
         var complete = await ReadUntilAsync(() => (reply = ParseReply()) is not null, timeout - clock.GetElapsedTime(start), ct);
         if (!complete || reply is not { } r)
         {
-            log.Write("Box went quiet after:\n" + Received(0, received.Count));
+            log.Write(cmd.LogReply
+                ? "Box went quiet after:\n" + Received(0, received.Count)
+                : "Box went quiet (reply not logged)");
             throw new BoxNoAnswerException();
         }
 
         var stdout = Received(r.Ok + Ok.Length, r.End1);
         var stderr = Received(r.End1 + 1, r.End2);
         if (stdout.Length > 0)
-            log.Write("REPL >>> " + stdout);
+            log.Write(cmd.LogReply ? "REPL >>> " + stdout : $"REPL >>> (reply not logged, {stdout.Length} characters)");
         if (stderr.Length > 0)
         {
-            log.Write("REPL error: " + stderr);
-            throw new BoxScriptException(stderr);
+            if (cmd.LogReply)
+            {
+                log.Write("REPL error: " + stderr);
+                throw new BoxScriptException(stderr);
+            }
+
+            log.Write("REPL error (not logged)");
+            throw new BoxScriptException(ErrorType(stderr), logged: false);
         }
 
         return stdout;
     }
+
+    /// <summary>
+    /// A hidden command's Python error, safe to show: the exception's type only (<c>ValueError</c>),
+    /// since its message can hold a card number or UID in any form (separated, a list, a bytes repr).
+    /// An OSError keeps its errno (<c>OSError: [Errno 110] ETIMEDOUT</c>), which tells network
+    /// failures apart and holds no card data.
+    /// </summary>
+    private static string ErrorType(string stderr)
+    {
+        var last = stderr.Split('\n').Select(l => l.Trim()).LastOrDefault(l => l.Length > 0) ?? "";
+        if (OsErrno().IsMatch(last))
+            return last;
+        var type = TypeName().Match(last);
+        return type.Success ? type.Groups[1].Value : "Python error";
+    }
+
+    [GeneratedRegex(@"^OSError: \[Errno [0-9]{1,3}\] E[A-Z]{1,15}$", RegexOptions.CultureInvariant)]
+    private static partial Regex OsErrno();
+
+    [GeneratedRegex(@"^([A-Za-z_][A-Za-z0-9_.]*)(?::|$)", RegexOptions.CultureInvariant)]
+    private static partial Regex TypeName();
 
     /// <summary>Back to the normal <c>&gt;&gt;&gt;</c> prompt.</summary>
     public async Task LeaveRawAsync(CancellationToken ct)
@@ -148,12 +183,15 @@ public sealed class RawRepl(ISerialLink link, RunLog log, TimeProvider? time = n
         await LinkCalls.WriteAsync(link, new[] { CtrlA }, ct);
         if (!await ReadUntilAsync(() => IndexOf(RawBanner, 0) >= 0, RawBannerWait, ct))
         {
-            log.Write("Box did not enter raw REPL; it sent:\n" + Received(0, received.Count));
+            log.Write(hiddenTail
+                ? $"Box did not enter raw REPL (output not logged, {received.Count} bytes)"
+                : "Box did not enter raw REPL; it sent:\n" + Received(0, received.Count));
             throw new NoReplException();
         }
 
         inRaw = true;
         unsure = false;
+        hiddenTail = false;
     }
 
     /// <summary>Positions of <c>OK</c> and the two Ctrl-D that end stdout and stderr, once all have arrived.</summary>
