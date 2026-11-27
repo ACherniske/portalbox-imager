@@ -2,7 +2,8 @@ namespace PortalBoxImager.Core.Checks;
 
 /// <summary>
 /// The app files where a box differs from a release: what Load App would copy (changed or
-/// missing), then what it would delete (stale <c>.py</c> beside an <c>.mpy</c>, <c>manifest.json</c>).
+/// missing), then what it would delete (stale <c>.py</c> beside an <c>.mpy</c>, <c>manifest.json</c>),
+/// then app files on the box that the release lacks (Load App leaves those).
 /// </summary>
 public sealed record AppCheckResult(IReadOnlyList<string> Differ)
 {

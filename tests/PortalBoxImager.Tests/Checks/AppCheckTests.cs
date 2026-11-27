@@ -50,6 +50,31 @@ public sealed class AppCheckTests
     }
 
     [Fact]
+    public void ExtraAppFiles_ListedLast_InOrder()
+    {
+        // Modules left from an older release: Load App leaves them, but the box is not the release.
+        var files = SameAsRelease();
+        files["lib/z.py"] = "1";
+        files["core/old.mpy"] = "2";
+        files.Remove(Mpys[0]);
+
+        var result = Check(files);
+
+        Assert.Equal([Mpys[0], "core/old.mpy", "lib/z.py"], result.Differ);
+        Assert.Equal("3 files differ", result.Summary("v0.2.0"));
+    }
+
+    [Fact]
+    public void StalePy_ListedOnce()
+    {
+        var files = SameAsRelease();
+        var stale = Mpys[0][..^4] + ".py";
+        files[stale] = "1";
+
+        Assert.Equal([stale], Check(files).Differ);
+    }
+
+    [Fact]
     public void OneFile_IsSingular()
     {
         var files = SameAsRelease();

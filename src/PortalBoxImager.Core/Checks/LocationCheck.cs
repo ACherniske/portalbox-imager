@@ -24,7 +24,10 @@ public static class LocationCheck
         && box.OtaEnabled == site.Ota.Enabled
         && string.Equals(box.Repository, site.Ota.Repository, StringComparison.Ordinal);
 
-    /// <summary>One line: <c>portal.example.edu · ExampleNet (WPA2) · updates on from owner/repo</c>.</summary>
+    /// <summary>
+    /// One line: <c>portal.example.edu · ExampleNet (WPA2) · updates on from owner/repo</c>. Enterprise
+    /// WiFi without <c>/ca-cert.pem</c> on the box reads <c>(PEAP, no CA certificate)</c>.
+    /// </summary>
     public static string Describe(BoxLocation box)
     {
         var server = box.Url switch
@@ -35,12 +38,16 @@ public static class LocationCheck
         };
         var wifi = box.Ssid is null
             ? "No WiFi set"
-            : box.Security is { } security ? $"{box.Ssid} ({Name(security)})" : box.Ssid;
+            : box.Security is { } security ? $"{box.Ssid} ({Name(security)}{CaCert(box, security)})" : box.Ssid;
         var updates = !box.OtaEnabled
             ? "updates off"
             : box.Repository is null ? "updates on" : $"updates on from {box.Repository}";
         return $"{server} · {wifi} · {updates}";
     }
+
+    // Enterprise WiFi checks the server against /ca-cert.pem; without it the box cannot join.
+    private static string CaCert(BoxLocation box, WifiSecurity security) =>
+        security is WifiSecurity.Peap or WifiSecurity.Ttls && !box.HasCaCert ? ", no CA certificate" : "";
 
     private static string Plain(string url) => url.EndsWith('/') ? url[..^1] : url;
 

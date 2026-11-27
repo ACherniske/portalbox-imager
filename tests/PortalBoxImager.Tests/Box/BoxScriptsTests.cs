@@ -245,10 +245,18 @@ public sealed class BoxScriptsTests : IDisposable
     }
 
     [Fact]
-    public void Mac_PrintsMarkedApiMac()
+    public void Mac_PrintsMarkedWifiMac()
     {
         Python.SkipIfMissing();
-        Assert.Equal(["a0b1c2d3e4f5"], Ok(Python.RunBox(root, BoxScripts.Mac())).Marked);
+        Assert.Equal(["80b54eea38b0"], Ok(Python.RunBox(root, BoxScripts.Mac())).Marked);
+    }
+
+    [Fact]
+    public void Mac_NeedsNoAppModules()
+    {
+        // A box with only MicroPython on it (no app, no config/settings.py) must still give its MAC.
+        Assert.DoesNotContain("core", BoxScripts.Mac().Code, StringComparison.Ordinal);
+        Assert.DoesNotContain("recovery", BoxScripts.Mac().Code, StringComparison.Ordinal);
     }
 
     [Fact]

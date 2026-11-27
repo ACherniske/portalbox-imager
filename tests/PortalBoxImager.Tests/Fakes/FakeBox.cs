@@ -62,6 +62,12 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
     /// <summary>The write chunk with this number (counting from 1 over the box's life) pulls the cable instead.</summary>
     public int? DisconnectOnChunk { get; set; }
 
+    /// <summary>The cable is pulled when a command containing this text runs, once.</summary>
+    public string? DisconnectOn { get; set; }
+
+    /// <summary>Another program has the port: opening it throws <see cref="PortBusyException"/>.</summary>
+    public bool Busy { get; set; }
+
     /// <summary>How many more <c>REPL OK</c> probes go unanswered (a box still formatting its filesystem).</summary>
     public int RefuseRepl { get; set; }
 
@@ -73,6 +79,9 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
 
     /// <summary>The next read waits for this (or its cancel), once: a box in the middle of a long answer.</summary>
     public TaskCompletionSource? HoldNextRead { get; set; }
+
+    /// <summary>The held read waits for <see cref="HoldNextRead"/> only, ignoring the cancel: a hung port.</summary>
+    public bool HoldIgnoresCancel { get; set; }
 
     internal TaskCompletionSource? TakeHold()
     {
@@ -118,6 +127,8 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
 
     public ISerialLink Open(string portName)
     {
+        if (Busy)
+            throw new PortBusyException(portName, new UnauthorizedAccessException("fake port in use"));
         lock (gate)
         {
             Opens++;
@@ -303,6 +314,13 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
                     throw new BoxDisconnectedException(new IOException("fake cable pulled"));
                 }
 
+                if (DisconnectOn is not null && code.Contains(DisconnectOn, StringComparison.Ordinal))
+                {
+                    DisconnectOn = null;
+                    PowerCycle();
+                    throw new BoxDisconnectedException(new IOException("fake cable pulled"));
+                }
+
                 Commands.Add(code);
                 var (stdout, stderr) = Run(code);
                 pending.Append("OK").Append(stdout).Append('\x04').Append(stderr).Append("\x04>");
@@ -337,8 +355,15 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
                 return (ReadLocation(), "");
             if (code.Contains("print('@@TEXT +')", StringComparison.Ordinal))
                 return (ReadText(Path(ReadPath().Match(code).Groups[1].Value)), "");
-            if (code.Contains("api.mac()", StringComparison.Ordinal))
+            if (code.Contains("network.WLAN(network.STA_IF).config('mac')", StringComparison.Ordinal))
                 return ("@@" + Mac + "\r\n", "");
+            if (code.Contains("api.mac()", StringComparison.Ordinal))
+            {
+                // The app's api module imports recovery and config.settings, as on a real box.
+                if (!(Has("core/api.py") || Has("core/api.mpy")) || !Has("recovery.py") || !Has("config/settings.py"))
+                    return ("", Error("ImportError: no module named 'core.api'"));
+                return ("@@" + Mac + "\r\n", "");
+            }
             if (code.Contains("ota.create_config(", StringComparison.Ordinal))
                 return Store("config/ota_config.json", code);
             if (code.Contains("WiFiConfig()", StringComparison.Ordinal))

@@ -50,8 +50,8 @@ Anything not ticked is left as it is on the box.
 Pick **Check Box** to see what a box has without changing anything on it. It needs only the **Box**; **Firmware** is the release it compares with. The box stops while it is read and restarts into its app when the check ends. The page shows:
 
 - the box's **MAC** (**Copy** copies it for the Maker Portal), whether **Dev Mode** is on, and the version the box recorded;
-- **App**: whether its files match the chosen release, and which differ;
-- **Location**: which saved location has the same server, WiFi name and update settings, if any (the WiFi password is never read);
+- **App**: whether its files match the chosen release, and which differ, including files left from an older release;
+- **Location**: which saved location has the same server, WiFi name and update settings, if any, and whether a PEAP or TTLS box is missing its CA certificate (the WiFi password is never read);
 - **Hardware**: release defaults, the same as one of your builds, or which settings are custom;
 - **Box Log**: the last 50 lines of the box's event log, in this PC's time. **Save Box Log…** saves the whole log to a file.
 

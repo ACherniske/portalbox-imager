@@ -114,15 +114,19 @@ public sealed partial class CheckBoxViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Stops a read in progress and waits (up to 10 s) for the box to be restarted.</summary>
+    /// <summary>
+    /// Stops a read in progress and waits (up to 10 s) for the box to be restarted. Once a read
+    /// was cancelled, asking again returns at once: closing the window a second time must not
+    /// wait another 10 s for a port that hangs.
+    /// </summary>
     public async Task CancelAsync()
     {
-        if (reading is not { IsCompleted: false } r)
+        if (reading is not { IsCompleted: false } r || cancel!.IsCancellationRequested)
             return;
-        await cancel!.CancelAsync();
+        await cancel.CancelAsync();
         try
         {
-            await r.WaitAsync(TimeSpan.FromSeconds(10));
+            await r.WaitAsync(TimeSpan.FromSeconds(10), services.Time);
         }
         catch (TimeoutException)
         {

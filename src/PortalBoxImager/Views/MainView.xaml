@@ -37,7 +37,8 @@
 
                 <TextBlock Grid.Row="0" Text="Location:" Style="{StaticResource FieldLabel}" />
                 <ComboBox Grid.Row="0" Grid.Column="1" Margin="0,0,0,6"
-                          ItemsSource="{Binding Sites}" SelectedItem="{Binding SelectedSite}" DisplayMemberPath="Name" />
+                          ItemsSource="{Binding Sites}" SelectedItem="{Binding SelectedSite}" DisplayMemberPath="Name"
+                          ToolTip="{Binding LocationToolTip}" />
                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" Margin="0,0,0,6">
                     <Button Content="New…" Command="{Binding NewSiteCommand}" Style="{StaticResource SideButton}" ToolTip="Make a new location" />
                     <Button Content="Edit…" Command="{Binding EditSiteCommand}" Style="{StaticResource SideButton}" ToolTip="Change, export or delete this location" />

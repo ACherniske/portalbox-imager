@@ -62,6 +62,22 @@ public sealed class CheckBoxViewModelTests : IDisposable
         Assert.Contains(nameof(MainViewModel.IsUpdate), changed);
     }
 
+    [Fact]
+    public async Task CheckMode_LocationTipSaysItListsReleases()
+    {
+        var vm = await h.LoadedAsync();
+        Assert.Null(vm.LocationToolTip);   // Set Up: the location is what gets written; no tip, as before
+        var changed = new List<string?>();
+        vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        vm.IsCheck = true;
+
+        Assert.Equal("Lists the releases to compare with.", vm.LocationToolTip);
+        Assert.Contains(nameof(MainViewModel.LocationToolTip), changed);
+        vm.IsUpdate = true;
+        Assert.Null(vm.LocationToolTip);
+    }
+
     // A radio button that loses its tick sets its property false: that must not change the mode.
     [Fact]
     public async Task RadioUnticked_LeavesTheMode()
@@ -334,6 +350,33 @@ public sealed class CheckBoxViewModelTests : IDisposable
         Assert.False(page.IsReading);
         Assert.Equal(2, h.Run.Box.ResetTimes.Count);   // the stop, then the restart into its app
         Assert.Equal(0, h.Run.Box.OpenLinks);
+    }
+
+    [Fact]
+    public async Task Closing_AgainAfterTheWaitRanOut_ClosesAtOnce()
+    {
+        PutMatchingBox();
+        var vm = await CheckModeAsync();
+        var hung = new TaskCompletionSource();
+        h.Run.Box.HoldNextRead = hung;
+        h.Run.Box.HoldIgnoresCancel = true;   // a port that hangs after an unplug
+        var start = vm.StartCommand.ExecuteAsync(null);
+
+        var first = vm.CloseAsync();
+        for (var i = 0; i < 200 && !first.IsCompleted; i++)
+        {
+            h.Run.Box.Time.Advance(TimeSpan.FromSeconds(1));
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+
+        Assert.True(first.IsCompleted, "the first close waits at most 10 s");
+        Assert.True(await first);
+        var second = vm.CloseAsync();   // the window closes again once the first close said yes
+        Assert.True(second.IsCompleted, "the second close must not wait again");
+        Assert.True(await second);
+
+        hung.SetResult();
+        await start.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
 
     [Fact]

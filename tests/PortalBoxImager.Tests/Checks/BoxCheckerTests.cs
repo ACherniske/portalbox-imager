@@ -60,6 +60,17 @@ public sealed class BoxCheckerTests : IDisposable
     }
 
     [Fact]
+    public async Task Read_BoxWithOnlyMicroPython_GivesMac()
+    {
+        h.Box.Mac = "80b54eea38b0";
+
+        var r = await Read();
+
+        Assert.Equal("80b54eea38b0", r.Mac);
+        Assert.Empty(r.Box.Files);
+    }
+
+    [Fact]
     public async Task Read_WritesNothing()
     {
         PutCheckedBox();
@@ -91,6 +102,30 @@ public sealed class BoxCheckerTests : IDisposable
         await Assert.ThrowsAsync<BoxDisconnectedException>(Read);
 
         Assert.Equal((0, 0), (h.Box.Opens, h.Box.ResetTimes.Count));
+    }
+
+    [Fact]
+    public async Task UnpluggedMidRead_ThrowsDisconnected_Closes()
+    {
+        PutCheckedBox();
+        h.Box.DisconnectOn = "print('@@TEXT +')";
+
+        var e = await Assert.ThrowsAsync<BoxDisconnectedException>(Read);
+
+        Assert.Equal(("The box was disconnected.", "Plug it back in, then press Try Again."), (e.Message, e.NextAction));
+        Assert.Equal(0, h.Box.OpenLinks);
+    }
+
+    [Fact]
+    public async Task PortTaken_ThrowsBusy_NothingLeftOpen()
+    {
+        h.Box.Busy = true;
+
+        var e = await Assert.ThrowsAsync<PortBusyException>(Read);
+
+        Assert.Equal($"Another program is using {RunHarness.Port.PortName}.", e.Message);
+        Assert.Equal("Close it, then press Try Again.", e.NextAction);
+        Assert.Equal((0, 0), (h.Box.OpenLinks, h.Box.ResetTimes.Count));
     }
 
     [Fact]

@@ -131,10 +131,14 @@ public static class BoxScripts
         recovery.clear_state()
         """);
 
-    /// <summary>Prints <c>@@</c> and the WiFi MAC as the server stores it (12 lowercase hex).</summary>
+    /// <summary>
+    /// Prints <c>@@</c> and the WiFi MAC as the server stores it (12 lowercase hex), as the
+    /// firmware's <c>api.mac()</c> does, but without the app's modules, so a box with only
+    /// MicroPython on it (or no <c>config/settings.py</c>) still answers.
+    /// </summary>
     public static BoxCommand Mac() => new("""
-        from core import api
-        print('@@' + api.mac())
+        import network
+        print('@@' + ''.join('%02x' % b for b in network.WLAN(network.STA_IF).config('mac')))
         """);
 
     /// <summary>

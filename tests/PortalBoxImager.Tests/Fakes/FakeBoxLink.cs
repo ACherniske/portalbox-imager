@@ -34,7 +34,7 @@ public sealed class FakeBoxLink(FakeBox box, string portName) : ISerialLink
         ct.ThrowIfCancellationRequested();
         ThrowIfDead();
         if (box.TakeHold() is { } hold)
-            await hold.Task.WaitAsync(ct);
+            await (box.HoldIgnoresCancel ? hold.Task : hold.Task.WaitAsync(ct));
         var output = box.Take();
         if (output.Length == 0)
         {

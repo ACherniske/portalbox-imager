@@ -63,7 +63,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // --- mode
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsNewBox), nameof(IsUpdate), nameof(IsCheck), nameof(MainButtonText), nameof(IsRunOptionsVisible))]
+    [NotifyPropertyChangedFor(nameof(IsNewBox), nameof(IsUpdate), nameof(IsCheck), nameof(MainButtonText), nameof(IsRunOptionsVisible), nameof(LocationToolTip))]
     [NotifyCanExecuteChangedFor(nameof(StartCommand))]
     public partial BoxMode Mode { get; set; }
 
@@ -100,6 +100,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>Hardware and the run's ticks: they don't apply to Check Box.</summary>
     public bool IsRunOptionsVisible => Mode != BoxMode.Check;
+
+    /// <summary>In Check mode the location only chooses the update repository whose releases are listed.</summary>
+    public string? LocationToolTip => Mode == BoxMode.Check ? "Lists the releases to compare with." : null;
 
     public string MainButtonText => Mode switch
     {

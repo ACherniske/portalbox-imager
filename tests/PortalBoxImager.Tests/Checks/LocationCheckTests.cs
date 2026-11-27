@@ -73,10 +73,22 @@ public sealed class LocationCheckTests
             LocationCheck.Describe(new("https://portal.example.edu/lab/", "ExampleNet-Secure", WifiSecurity.Ttls, false, "owner/repo", true)));
 
     [Theory]
+    [InlineData(WifiSecurity.Peap)]
+    [InlineData(WifiSecurity.Ttls)]
+    public void Describe_EnterpriseWithoutCaCert_SaysSo(WifiSecurity security) =>
+        Assert.Contains(
+            "ExampleNet-Secure (" + (security == WifiSecurity.Peap ? "PEAP" : "TTLS") + ", no CA certificate) · ",
+            LocationCheck.Describe(new("https://portal.example.edu", "ExampleNet-Secure", security, false, null, false)));
+
+    [Fact]
+    public void Describe_PersonalWithoutCaCert_SaysNothingOfIt() =>
+        Assert.DoesNotContain("CA certificate", LocationCheck.Describe(PersonalBox with { HasCaCert = false }));
+
+    [Theory]
     [InlineData(WifiSecurity.Wpa3Personal, "WPA3")]
     [InlineData(WifiSecurity.Peap, "PEAP")]
     public void Describe_Security(WifiSecurity security, string text) =>
-        Assert.Contains($"ExampleNet ({text})", LocationCheck.Describe(PersonalBox with { Security = security }));
+        Assert.Contains($"ExampleNet ({text})", LocationCheck.Describe(PersonalBox with { Security = security, HasCaCert = true }));
 
     [Fact]
     public void Describe_UnknownSecurity_NameOnly() =>

@@ -35,6 +35,12 @@ public sealed class HardwareCheckTests
             HardwareCheck.Describe(Edit(Pins, "RELAY_AC_PIN = const(18)", "RELAY_AC_PIN = const( 18 )   # changed comment"), Settings, Release, []));
 
     [Fact]
+    public void HandEditedMultiLineExpression_IsACustomChange() =>
+        Assert.Equal(
+            "Custom: 1 change from v0.2.0 (Device Timeout Ms)",
+            HardwareCheck.Describe(Pins, Edit(Settings, "60 * 60 * 1000", "30 * 60 * 1000"), Release, []));
+
+    [Fact]
     public void SameAsABuild_NamesIt()
     {
         var pins = Edit(Pins, "RELAY_AC_PIN = const(18)", "RELAY_AC_PIN = const(5)");
