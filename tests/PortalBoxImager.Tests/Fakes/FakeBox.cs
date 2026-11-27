@@ -68,6 +68,9 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
     /// <summary>Set after a flash: the next boot formats the filesystem this many probes long.</summary>
     public int RefuseReplAfterFlash { get; set; }
 
+    /// <summary>Any command containing this text fails with a Python error.</summary>
+    public string? FailOn { get; set; }
+
     public int Chunks { get; private set; }
 
     public int ClearStateCalls { get; private set; }
@@ -301,6 +304,8 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
     {
         try
         {
+            if (FailOn is not null && code.Contains(FailOn, StringComparison.Ordinal))
+                return ("", Error("OSError: [Errno 5] EIO"));
             if (code.Contains("_walk('/', _out)", StringComparison.Ordinal))
                 return (ReadBox(), "");
             if (code.Contains("a2b_base64(", StringComparison.Ordinal))

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using PortalBoxImager.Core.Box;
 using PortalBoxImager.Core.Deploy;
 using PortalBoxImager.Core.Flashing;
@@ -6,7 +7,7 @@ using PortalBoxImager.Core.Serial;
 namespace PortalBoxImager.Core.Runs;
 
 /// <summary>What several steps do on the box's REPL: run a command, read the box, write and check files.</summary>
-internal static class BoxCalls
+internal static partial class BoxCalls
 {
     /// <summary>Generous for one command; the slowest (WiFi save, which encrypts) takes about a second.</summary>
     public static readonly TimeSpan CommandTimeout = TimeSpan.FromSeconds(15);
@@ -19,6 +20,20 @@ internal static class BoxCalls
 
     public static async Task<BoxInfo> ReadBoxAsync(RawRepl repl, CancellationToken ct) =>
         BoxInfo.Parse(await repl.ExecAsync(BoxScripts.ReadBox(), ReadBoxTimeout, ct));
+
+    /// <summary>The box's WiFi MAC as the server stores it (12 lowercase hex).</summary>
+    /// <exception cref="ImagerException">The box printed something else.</exception>
+    public static async Task<string> ReadMacAsync(RawRepl repl, CancellationToken ct)
+    {
+        var output = await ExecAsync(repl, BoxScripts.Mac(), ct);
+        var line = output.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("@@", StringComparison.Ordinal));
+        if (line is null || !MacPattern().IsMatch(line[2..]))
+            throw new ImagerException("The box did not answer as expected.", "Press Try Again.");
+        return line[2..];
+    }
+
+    [GeneratedRegex(@"\A[0-9a-f]{12}\z")]
+    private static partial Regex MacPattern();
 
     /// <summary>
     /// Creates the folders, then writes each file (to a <c>.part</c> file renamed into place),
