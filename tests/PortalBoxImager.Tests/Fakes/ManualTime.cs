@@ -18,6 +18,11 @@ public sealed class ManualTime : TimeProvider
     /// </summary>
     public bool AutoAdvance { get; set; }
 
+    /// <summary>The local time zone code under test sees; null for this PC's.</summary>
+    public TimeZoneInfo? Zone { get; set; }
+
+    public override TimeZoneInfo LocalTimeZone => Zone ?? base.LocalTimeZone;
+
     public void Advance(TimeSpan by)
     {
         var now = Interlocked.Add(ref ticks, by.Ticks);

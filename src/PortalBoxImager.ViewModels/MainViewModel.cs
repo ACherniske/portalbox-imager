@@ -34,6 +34,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private int listing;
     private RunViewModel? run;
     private Task<RunOutcome>? runEnd;
+    private CheckBoxViewModel? check;
     private bool gettingRelease;
 
     /// <param name="plan">The steps for a run's options; by default the new-box or update plan.</param>
@@ -62,16 +63,50 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // --- mode
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsUpdate), nameof(MainButtonText))]
-    public partial bool IsNewBox { get; set; }
+    [NotifyPropertyChangedFor(nameof(IsNewBox), nameof(IsUpdate), nameof(IsCheck), nameof(MainButtonText), nameof(IsRunOptionsVisible))]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    public partial BoxMode Mode { get; set; }
+
+    // One per radio button. A button that loses its tick sets false, which leaves the mode alone.
+    public bool IsNewBox
+    {
+        get => Mode == BoxMode.SetUp;
+        set
+        {
+            if (value)
+                Mode = BoxMode.SetUp;
+        }
+    }
 
     public bool IsUpdate
     {
-        get => !IsNewBox;
-        set => IsNewBox = !value;
+        get => Mode == BoxMode.Update;
+        set
+        {
+            if (value)
+                Mode = BoxMode.Update;
+        }
     }
 
-    public string MainButtonText => IsNewBox ? "Set Up Box" : "Update Box";
+    public bool IsCheck
+    {
+        get => Mode == BoxMode.Check;
+        set
+        {
+            if (value)
+                Mode = BoxMode.Check;
+        }
+    }
+
+    /// <summary>Hardware and the run's ticks: they don't apply to Check Box.</summary>
+    public bool IsRunOptionsVisible => Mode != BoxMode.Check;
+
+    public string MainButtonText => Mode switch
+    {
+        BoxMode.SetUp => "Set Up Box",
+        BoxMode.Update => "Update Box",
+        _ => "Check Box",
+    };
 
     // --- firmware
 
@@ -188,11 +223,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             DevMode = false;
     }
 
-    private bool CanStart => SelectedFirmware is not null && SelectedSite is not null && SelectedBox is not null && !gettingRelease;
+    // Check Box needs only a box: Firmware is just what it compares with, and the location only lists the releases.
+    private bool CanStart =>
+        SelectedBox is not null && !gettingRelease
+        && (Mode == BoxMode.Check || (SelectedFirmware is not null && SelectedSite is not null));
 
     [RelayCommand(CanExecute = nameof(CanStart))]
     private async Task StartAsync()
     {
+        if (Mode == BoxMode.Check)
+        {
+            await StartCheckAsync();
+            return;
+        }
+
         var options = new RunOptions(
             IsNewBox ? RunMode.NewBox : RunMode.Update,
             RepoFor(SelectedSite),
@@ -220,6 +264,44 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         await RunToEndAsync(run);
+    }
+
+    private async Task StartCheckAsync()
+    {
+        check?.Dispose();
+        check = null;
+        var request = new CheckBoxRequest(
+            SelectedBox!, SelectedFirmware?.Tag, RepoFor(SelectedSite), TokenFor(SelectedSite),
+            [.. Sites], [.. Hardware.Select(c => c.Profile).OfType<HardwareProfile>()]);
+        try
+        {
+            check = new CheckBoxViewModel(request, services, dialogs, clipboard, () => CurrentPage = this);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            dialogs.Inform(MainButtonText,
+                $"Cannot create the check's log in {services.Paths.Logs}. Check you can write to that folder, then press {MainButtonText} again.");
+            return;
+        }
+
+        await CheckToEndAsync(check);
+    }
+
+    /// <summary>Shows the check page while it reads; a failure shows the failure page, whose Try Again reads again.</summary>
+    private async Task CheckToEndAsync(CheckBoxViewModel page)
+    {
+        CurrentPage = page;
+        if (await page.ReadAsync() is not { } error)
+            return;
+        CurrentPage = new FailureViewModel(
+            "Check Box Failed", error.Message, error.NextAction,
+            () => CheckToEndAsync(page),
+            () =>
+            {
+                page.Close();
+                CurrentPage = this;
+            },
+            () => shell.Open(page.LogPath));
     }
 
     /// <summary>Shows the run until it ends, then its finish or failure page.</summary>
@@ -471,6 +553,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// </summary>
     public async Task<bool> CloseAsync()
     {
+        // A check changes nothing on the box: stop it without asking, so the box is restarted before the window goes.
+        if (check is { IsReading: true } reading)
+        {
+            await reading.CancelAsync();
+            return true;
+        }
+
         if (run is not { IsRunning: true } r || runEnd is not { } end)
             return true;
         if (!dialogs.Confirm(
@@ -492,5 +581,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return true;
     }
 
-    public void Dispose() => run?.Dispose();
+    public void Dispose()
+    {
+        run?.Dispose();
+        check?.Dispose();
+    }
 }

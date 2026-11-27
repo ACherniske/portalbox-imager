@@ -71,6 +71,19 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
     /// <summary>Any command containing this text fails with a Python error.</summary>
     public string? FailOn { get; set; }
 
+    /// <summary>The next read waits for this (or its cancel), once: a box in the middle of a long answer.</summary>
+    public TaskCompletionSource? HoldNextRead { get; set; }
+
+    internal TaskCompletionSource? TakeHold()
+    {
+        lock (gate)
+        {
+            var hold = HoldNextRead;
+            HoldNextRead = null;
+            return hold;
+        }
+    }
+
     public int Chunks { get; private set; }
 
     public int ClearStateCalls { get; private set; }
