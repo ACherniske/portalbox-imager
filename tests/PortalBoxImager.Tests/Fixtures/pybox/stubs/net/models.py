@@ -1,11 +1,29 @@
-# Stand-in for the firmware's net/models.py: records the calls and prints them on save.
+# Stand-in for the firmware's net/models.py: records the calls and prints them on save;
+# loads the box's /config/wifi_config.json and "decrypts" PASSWORD (_pybox.json "decrypt_ok").
 import json
+
+import _pybox
 
 
 class WiFiConfig:
+    PASSWORD = "DECRYPTEDPW"
+
     def __init__(self):
         self.calls = []
         self.bssid = None
+        self.ssid = None
+
+    def load(self):
+        try:
+            with _pybox.open_box("/config/wifi_config.json") as f:
+                self.ssid = json.load(f)["ssid"]
+            return True
+        except Exception as e:
+            print("[Config] Load failed: %s" % e)
+            return False
+
+    def get_decrypted_password(self):
+        return self.PASSWORD if _pybox.CTL.get("decrypt_ok", True) else None
 
     def _record(self, name, args):
         self.calls.append([name] + list(args))

@@ -45,6 +45,9 @@ public static class PyLiteral
 
     public static string Bool(bool b) => b ? "True" : "False";
 
+    /// <summary>A Python int in invariant digits, whatever the PC's culture.</summary>
+    public static string Int(long n) => n.ToString(CultureInfo.InvariantCulture);
+
     public static string StrOrNone(string? s) => s is null ? "None" : Str(s);
 
     public static string StrList(IEnumerable<string> items) => "[" + string.Join(", ", items.Select(Str)) + "]";

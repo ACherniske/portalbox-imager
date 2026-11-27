@@ -3,8 +3,10 @@
 Usage: py -3 -I pybox.py ROOT MPY < scripts
 stdin is UTF-8: the scripts, separated by \\x04 (raw REPL's end-of-code byte, which a
 box script never contains). They run in order in one namespace, as on the box.
-os, open, uhashlib, ubinascii and sys.implementation._mpy behave like MicroPython's
-for what the scripts use; stubs/ stands in for the firmware modules.
+os, open, uhashlib, ubinascii, sys.implementation._mpy and time's ticks_ms, ticks_diff
+and sleep_ms behave like MicroPython's for what the scripts use (time runs on a virtual
+clock that only sleeps move); stubs/ stands in for the firmware modules, which
+ROOT/_pybox.json sets up (see stubs/_pybox.py).
 """
 
 import binascii
@@ -12,6 +14,7 @@ import builtins
 import hashlib
 import os as _os
 import sys
+import time as _time
 import traceback
 import types
 
@@ -35,6 +38,21 @@ box_os.rename = lambda a, b: _os.rename(_p(a), _p(b))
 sys.modules["os"] = box_os
 sys.modules["uhashlib"] = hashlib
 sys.modules["ubinascii"] = binascii
+
+box_time = types.ModuleType("time")
+box_time.__dict__.update({k: v for k, v in _time.__dict__.items() if not k.startswith("__")})
+box_time.now_ms = 0
+
+
+def _sleep_ms(ms):
+    box_time.now_ms += ms
+
+
+box_time.ticks_ms = lambda: box_time.now_ms
+box_time.ticks_diff = lambda a, b: a - b
+box_time.sleep_ms = _sleep_ms
+box_time.sleep = lambda s: _sleep_ms(int(s * 1000))
+sys.modules["time"] = box_time
 
 
 def box_open(path, mode="r", *args, **kwargs):

@@ -26,6 +26,10 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
     private readonly Dictionary<string, List<byte>> parts = new(StringComparer.Ordinal);
     private Mode mode = Mode.App;
     private bool formatted = true;
+    private bool wifiConnected;
+
+    // The firmware's core/api_mock.py cards that it accepts.
+    private static readonly HashSet<string> TestCards = ["23BE9603", "73889103", "C38EC002"];
 
     private enum Mode { Booting, App, Friendly, Raw }
 
@@ -82,6 +86,35 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
 
     /// <summary>The held read waits for <see cref="HoldNextRead"/> only, ignoring the cancel: a hung port.</summary>
     public bool HoldIgnoresCancel { get; set; }
+
+    // ---- CardScripts: WiFi, the card reader and the server (the api config is the box's own file)
+
+    /// <summary>SetUpWifi joins when the box has a <c>config/wifi_config.json</c>; false: it fails.</summary>
+    public bool WifiJoins { get; set; } = true;
+
+    /// <summary><c>ENABLE_RFID</c> in the box's settings.</summary>
+    public bool RfidEnabled { get; set; } = true;
+
+    /// <summary>The reader is on but does not start.</summary>
+    public bool ReaderFails { get; set; }
+
+    /// <summary>The UID (upper-case hex, 4 bytes) of the card on the reader, or null for none.</summary>
+    public string? CardUid { get; set; }
+
+    /// <summary>What the server answers an activation, or null for no answer.</summary>
+    public int? ServerStatus { get; set; } = 200;
+
+    /// <summary>The equipment's time limit in an accepted answer, or null to leave it out.</summary>
+    public int? ServerTimeoutMinutes { get; set; } = 60;
+
+    /// <summary>How many deactivate calls fail before one goes through.</summary>
+    public int DeactivateFails { get; set; }
+
+    /// <summary>Activations that reached the server.</summary>
+    public int Activations { get; private set; }
+
+    /// <summary>Deactivations that reached the server.</summary>
+    public int Deactivations { get; private set; }
 
     internal TaskCompletionSource? TakeHold()
     {
@@ -213,6 +246,7 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
     private void Boot()
     {
         mode = Mode.Booting;
+        wifiConnected = false;
         input.Clear();
         pending.Clear();
         if (!formatted)
@@ -337,6 +371,10 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
         {
             if (FailOn is not null && code.Contains(FailOn, StringComparison.Ordinal))
                 return ("", Error("OSError: [Errno 5] EIO"));
+            if (code.Contains("system._connect_wifi(", StringComparison.Ordinal))
+                return (SetUpWifi(), "");
+            if (code.Contains("detect_card(", StringComparison.Ordinal))
+                return (CheckCard(), "");
             if (code.Contains("_walk('/', _out)", StringComparison.Ordinal))
                 return (ReadBox(), "");
             if (code.Contains("a2b_base64(", StringComparison.Ordinal))
@@ -429,6 +467,85 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
             ["ca_cert"] = Has("ca-cert.pem"),
         };
         return "@@LOC " + JsonSerializer.Serialize(fields) + "\r\n";
+    }
+
+    // CardScripts.SetUpWifi: the box's saved WiFi; a restart drops the connection.
+    private string SetUpWifi()
+    {
+        if (!Has("config/wifi_config.json"))
+            return "@@WIFI none\r\n";
+        if (!WifiJoins)
+            return "@@WIFI fail\r\n";
+        wifiConnected = true;
+        return "@@WIFI ok\r\n";
+    }
+
+    // CardScripts.CheckCard, as core/api.py answers: no api config, no WiFi or no answer is no status;
+    // url "" is the test cards; a 200 is ended at once, retried once.
+    private string CheckCard()
+    {
+        if (!RfidEnabled)
+            return "@@CARD off\r\n";
+        if (ReaderFails)
+            return "@@CARD fail\r\n";
+        if (CardUid is not { } uid)
+            return "@@CARD none\r\n";
+
+        var url = ApiUrl();
+        var mock = url == "";
+        bool accepted;
+        int? status = null;
+        long? timeoutMs = null;
+        bool? ended = null;
+        if (mock)
+        {
+            accepted = TestCards.Contains(uid);
+            if (accepted)
+                ended = true;
+        }
+        else if (url is null || !wifiConnected)
+        {
+            accepted = false;
+        }
+        else
+        {
+            Activations++;
+            status = ServerStatus;
+            accepted = status == 200;
+            if (accepted)
+            {
+                timeoutMs = ServerTimeoutMinutes * 60_000L;
+                ended = Deactivate() || Deactivate();
+            }
+        }
+
+        static string Or(object? v) => v?.ToString() ?? "-";
+        var card = Convert.ToInt64(uid, 16);
+        return $"@@CARD {uid} {card} {(accepted ? 1 : 0)} {Or(status)} {Or(timeoutMs)} {Or(ended is null ? null : ended.Value ? 1 : 0)} {(mock ? 1 : 0)}\r\n";
+    }
+
+    private bool Deactivate()
+    {
+        Deactivations++;
+        if (DeactivateFails <= 0)
+            return true;
+        DeactivateFails--;
+        return false;
+    }
+
+    private string? ApiUrl()
+    {
+        try
+        {
+            var e = JsonDocument.Parse(Files.GetValueOrDefault("config/api_config.json") ?? []).RootElement;
+            return e.ValueKind == JsonValueKind.Object && e.TryGetProperty("url", out var url) && url.ValueKind == JsonValueKind.String
+                ? url.GetString()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     // BoxScripts.ReadText: "-" for a missing file, else "+" and 1536-byte base64 pieces.
