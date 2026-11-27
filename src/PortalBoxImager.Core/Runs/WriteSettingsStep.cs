@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using PortalBoxImager.Core.Box;
 using PortalBoxImager.Core.Bundles;
 using PortalBoxImager.Core.Profiles;
@@ -16,7 +15,7 @@ namespace PortalBoxImager.Core.Runs;
 /// URL, and the update and WiFi settings through the firmware's own code. Then the files written
 /// are read back and checked, dev mode is set as the run ends it, and the MAC is read.
 /// </summary>
-public sealed partial class WriteSettingsStep(bool site, bool hardware) : IRunStep
+public sealed class WriteSettingsStep(bool site, bool hardware) : IRunStep
 {
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
@@ -80,7 +79,7 @@ public sealed partial class WriteSettingsStep(bool site, bool hardware) : IRunSt
         await BoxCalls.ExecAsync(repl, BoxScripts.SetDevFlag(ctx.KeepDevMode), ct);
         ctx.Log.Write(ctx.KeepDevMode ? "The box stays in dev mode." : "The box leaves dev mode.");
 
-        ctx.Mac = ParseMac(await BoxCalls.ExecAsync(repl, BoxScripts.Mac(), ct));
+        ctx.Mac = await BoxCalls.ReadMacAsync(repl, ct);
         ctx.Log.Write($"MAC {ctx.Mac}.");
     }
 
@@ -94,15 +93,4 @@ public sealed partial class WriteSettingsStep(bool site, bool hardware) : IRunSt
             ctx.Log.Write($"/{path}: not in this release or of another type, left as released: {string.Join(", ", applied.Skipped)}.");
         return applied.Text;
     }
-
-    private static string ParseMac(string output)
-    {
-        var line = output.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.StartsWith("@@", StringComparison.Ordinal));
-        if (line is null || !MacPattern().IsMatch(line[2..]))
-            throw new ImagerException("The box did not answer as expected.", "Press Try Again.");
-        return line[2..];
-    }
-
-    [GeneratedRegex(@"\A[0-9a-f]{12}\z")]
-    private static partial Regex MacPattern();
 }

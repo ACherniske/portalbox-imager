@@ -62,7 +62,7 @@ public sealed class RawReplTests : IDisposable
     public async Task StopAtRepl_KeepsSendingCtrlCForFourSecondsWhileTheBoxTalks()
     {
         link.MaxChunk = 16;
-        link.Emit(Fixture.Text("boot", "boot-ok.txt"));
+        link.OnReset = Fixture.Text("boot", "boot-ok.txt");
         link.On(Probe, "REPL OK\r\n");
 
         await repl.StopAtReplAsync(CancellationToken.None);
@@ -100,12 +100,59 @@ public sealed class RawReplTests : IDisposable
     [Fact]
     public async Task StopAtRepl_LogsWhatTheBoxPrinted()
     {
-        link.Emit("[BOOT] PortalBox bootloader starting...\r\n");
+        link.OnReset = "[BOOT] PortalBox bootloader starting...\r\n";
         link.On(Probe, "REPL OK\r\n");
 
         await repl.StopAtReplAsync(CancellationToken.None);
 
         Assert.Contains("[BOOT] PortalBox bootloader starting...", LogText);
+    }
+
+    [Fact]
+    public async Task StopAtRepl_WhatTheAppSentBeforeTheReset_IsNotLogged()
+    {
+        link.Emit("[RFID] Card detected: 23BE9603\r\n");   // printed by the running app, waiting in the bridge
+        link.OnReset = "[BOOT] PortalBox bootloader starting...\r\n";
+        link.On(Probe, "REPL OK\r\n");
+
+        await repl.StopAtReplAsync(CancellationToken.None);
+
+        Assert.DoesNotContain("23BE9603", LogText, StringComparison.Ordinal);
+        Assert.Contains("Box output before the restart not logged (32 bytes)", LogText, StringComparison.Ordinal);
+        Assert.Contains("[BOOT] PortalBox bootloader starting...", LogText);
+    }
+
+    [Fact]
+    public async Task StopAtRepl_NothingBeforeTheReset_NoLine()
+    {
+        link.On(Probe, "REPL OK\r\n");
+
+        await repl.StopAtReplAsync(CancellationToken.None);
+
+        Assert.DoesNotContain(log.Lines, l => l.Contains("before the restart", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task StopAtRepl_OutputNotLogged_LogsOnlyItsSize()
+    {
+        link.OnReset = "OK@@CARD 23BE9603 599692803\r\n";   // a late reply released by the reset
+        link.On(Probe, "REPL OK\r\n");
+
+        await repl.StopAtReplAsync(logOutput: false, CancellationToken.None);
+
+        Assert.DoesNotContain("23BE9603", LogText, StringComparison.Ordinal);
+        Assert.DoesNotContain("Box output while stopping:", LogText, StringComparison.Ordinal);
+        Assert.Contains("Box output while stopping not logged (", LogText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task StopAtRepl_OutputNotLogged_NoAnswer_StillRaisesNoRepl()
+    {
+        link.OnReset = "OK@@CARD 23BE9603 599692803\r\n";
+
+        await Assert.ThrowsAsync<NoReplException>(() => repl.StopAtReplAsync(logOutput: false, CancellationToken.None));
+
+        Assert.DoesNotContain("23BE9603", LogText, StringComparison.Ordinal);
     }
 
     // ---- Exec
@@ -276,6 +323,220 @@ public sealed class RawReplTests : IDisposable
         Assert.Contains("x = 'QUJDREVGR0g='", link.Written);
     }
 
+    // ---- Commands whose reply stays out of the log
+
+    private const string CardReply = "@@CARD 23BE9603 599692803\r\n";
+
+    private Task<string> ExecQuiet(string code) =>
+        repl.ExecAsync(new BoxCommand(code) { LogReply = false }, Timeout, CancellationToken.None);
+
+    private void AssertNotLogged(params string[] values)
+    {
+        var file = LogFile();
+        foreach (var value in values)
+        {
+            Assert.DoesNotContain(value, LogText);
+            Assert.DoesNotContain(value, file);
+        }
+    }
+
+    [Fact]
+    public async Task NoLogReply_Success_LogsOnlyTheLength()
+    {
+        AnswerRaw();
+        AnswerRun(CardReply);
+
+        Assert.Equal(CardReply, await ExecQuiet("check_card()"));
+
+        Assert.Contains($"REPL >>> (reply not logged, {CardReply.Length} characters)", LogText);
+        Assert.Contains("REPL <<< check_card()", LogText);
+        AssertNotLogged("23BE9603", "599692803", "@@CARD");
+    }
+
+    [Fact]
+    public async Task NoLogReply_Timeout_LogsNoBytes()
+    {
+        AnswerRaw();
+        link.On("\x04", "OK@@CARD 23BE9603 5996", once: true);
+
+        await Assert.ThrowsAsync<BoxNoAnswerException>(() => ExecQuiet("check_card()"));
+
+        Assert.Contains("Box went quiet (reply not logged)", LogText);
+        AssertNotLogged("23BE9603", "5996", "@@CARD");
+    }
+
+    [Fact]
+    public async Task NoLogReply_PythonError_MessageKeepsOnlyTheType()
+    {
+        const string traceback = "Traceback (most recent call last):\r\n  File \"<stdin>\", line 1, in <module>\r\nValueError: 599692803 0x23BE9603 12345\r\n";
+        AnswerRaw();
+        AnswerRun("@@CARD 23BE9603\r\n", traceback);
+
+        var e = await Assert.ThrowsAsync<BoxScriptException>(() => ExecQuiet("check_card()"));
+
+        Assert.Equal("ValueError", e.BoxError);
+        Assert.Equal("Press Try Again.", e.NextAction);
+        Assert.Contains("REPL error (not logged)", LogText);
+        AssertNotLogged("599692803", "23BE9603", "ValueError", "@@CARD", "12345");
+    }
+
+    [Theory]
+    [InlineData("ValueError: uid 23:BE:96:03", "ValueError")]
+    [InlineData("ValueError: uid 23 BE 96 03", "ValueError")]
+    [InlineData("KeyError: b'#\\xbe\\x96\\x03'", "KeyError")]
+    [InlineData("ValueError: [35, 190, 150, 3]", "ValueError")]
+    [InlineData("ValueError: card 4660", "ValueError")]
+    [InlineData("ValueError", "ValueError")]
+    [InlineData("OSError: [Errno 110] ETIMEDOUT", "OSError: [Errno 110] ETIMEDOUT")]
+    [InlineData("OSError: [Errno 110] ETIMEDOUT 23BE9603", "OSError")]
+    [InlineData("OSError: 23:BE:96:03", "OSError")]
+    [InlineData("OSError: -202", "OSError")]
+    [InlineData("23 BE 96 03", "Python error")]
+    public async Task NoLogReply_PythonError_AnyFormOfUidIsDropped(string lastLine, string expected)
+    {
+        AnswerRaw();
+        AnswerRun("", "Traceback (most recent call last):\r\n  File \"<stdin>\", line 3\r\n" + lastLine + "\r\n");
+
+        var e = await Assert.ThrowsAsync<BoxScriptException>(() => ExecQuiet("check_card()"));
+
+        Assert.Equal(expected, e.BoxError);
+    }
+
+    [Fact]
+    public async Task NoLogReply_ErrorWithNoOutput_LogsNoReplyLine()
+    {
+        AnswerRaw();
+        AnswerRun("", "ValueError: 599692803\r\n");
+
+        await Assert.ThrowsAsync<BoxScriptException>(() => ExecQuiet("check_card()"));
+
+        Assert.Contains("REPL error (not logged)", LogText);
+        Assert.DoesNotContain("REPL >>>", LogText);
+        AssertNotLogged("599692803");
+    }
+
+    [Fact]
+    public async Task NoLogReply_PythonError_LaterFailuresStillLog()
+    {
+        // The reply was complete, so nothing of it can arrive late.
+        link.On("\x01", Banner, once: true);
+        link.On("\x04", "OK\x04ValueError: 599692803\r\n\x04>", once: true);
+        link.On("\x04", "OK", once: true);
+        link.On("\x01", "MPY: soft reboot\r\n");
+
+        await Assert.ThrowsAsync<BoxScriptException>(() => ExecQuiet("check_card()"));
+        await Assert.ThrowsAsync<BoxNoAnswerException>(() => Exec("z"));
+        await Assert.ThrowsAsync<NoReplException>(() => Exec("w"));
+
+        Assert.Contains("MPY: soft reboot", LogText);
+    }
+
+    [Fact]
+    public async Task NoLogReply_CancelledMidReply_TailNotLogged()
+    {
+        link.On("\x01", Banner, once: true);
+        link.On("\x01", "\r\n");
+        using var cts = new CancellationTokenSource();
+        link.OnRead = _ =>
+        {
+            if (!link.Writes.Contains("\x04"))
+                return;
+            cts.Cancel();
+            cts.Token.ThrowIfCancellationRequested();
+        };
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            repl.ExecAsync(new BoxCommand("check_card()") { LogReply = false }, Timeout, cts.Token));
+        link.OnRead = null;
+        link.Emit("OK@@CARD 23BE9603 599692803\r\n");   // the reply, still on its way
+
+        await Assert.ThrowsAsync<NoReplException>(() => Exec("y"));
+
+        AssertNotLogged("23BE9603", "599692803");
+    }
+
+    [Fact]
+    public async Task NoLogReply_UnpluggedMidReply_TailNotLogged()
+    {
+        link.On("\x01", Banner, once: true);
+        link.On("\x01", "\r\n");
+        link.OnRead = _ =>
+        {
+            if (link.Writes.Contains("\x04"))
+                link.Fail = new BoxDisconnectedException();
+        };
+        await Assert.ThrowsAsync<BoxDisconnectedException>(() => ExecQuiet("check_card()"));
+        link.OnRead = null;
+        link.Fail = null;
+        link.Emit("OK@@CARD 23BE9603 599692803\r\n");
+
+        await Assert.ThrowsAsync<NoReplException>(() => Exec("y"));
+
+        AssertNotLogged("23BE9603", "599692803");
+    }
+
+    [Fact]
+    public async Task NoLogReply_ReplyParsedAsUsual_NextCommandRuns()
+    {
+        AnswerRaw();
+        link.MaxChunk = 1;
+        AnswerRun(CardReply);
+        AnswerRun("next\r\n");
+
+        Assert.Equal(CardReply, await ExecQuiet("check_card()"));
+        Assert.Equal("next\r\n", await Exec("y"));
+
+        Assert.Contains("REPL >>> next", LogText);
+        Assert.Single(link.Writes, w => w == "\x01");
+    }
+
+    [Fact]
+    public async Task NoLogReply_LateTailAfterTimeout_NotLoggedWhenRawFails()
+    {
+        link.On("\x01", Banner, once: true);
+        link.On("\x04", "OK@@CARD 23BE", once: true);
+        link.On("\x03\x03", "9603 599692803\r\n");   // the rest of the hidden reply, late
+        link.On("\x01", "MPY: soft reboot\r\n");
+
+        await Assert.ThrowsAsync<BoxNoAnswerException>(() => ExecQuiet("check_card()"));
+        await Assert.ThrowsAsync<NoReplException>(() => Exec("y"));
+        await Assert.ThrowsAsync<NoReplException>(() => Exec("y"));   // a logged failure keeps it hidden
+
+        Assert.Contains("Box did not enter raw REPL (output not logged,", LogText);
+        AssertNotLogged("9603", "599692803", "soft reboot");
+    }
+
+    [Fact]
+    public async Task NoLogReply_AfterRawComesBack_FailuresLogAgain()
+    {
+        link.On("\x01", Banner, once: true);
+        link.On("\x04", "OK@@CARD", once: true);
+        link.On("\x01", Banner, once: true);
+        link.On("\x04", "OKback\x04\x04>", once: true);
+        link.On("\x04", "OK", once: true);
+        link.On("\x01", "MPY: soft reboot\r\n");
+
+        await Assert.ThrowsAsync<BoxNoAnswerException>(() => ExecQuiet("check_card()"));
+        Assert.Equal("back", await Exec("y"));
+        await Assert.ThrowsAsync<BoxNoAnswerException>(() => Exec("z"));
+        await Assert.ThrowsAsync<NoReplException>(() => Exec("w"));
+
+        Assert.Contains("MPY: soft reboot", LogText);
+    }
+
+    [Fact]
+    public async Task Default_StillLogsTheReply()
+    {
+        Assert.True(new BoxCommand("x").LogReply);
+        AnswerRaw();
+        AnswerRun(CardReply, "ValueError: 599692803\r\n");
+
+        var e = await Assert.ThrowsAsync<BoxScriptException>(() => Exec("check_card()"));
+
+        Assert.Equal("ValueError: 599692803\r\n", e.BoxError);
+        Assert.Contains("REPL >>> @@CARD 23BE9603 599692803", LogText);
+        Assert.Contains("REPL error: ValueError: 599692803", LogText);
+    }
+
     private string LogFile()
     {
         using var s = new FileStream(Path.Combine(dir, "run.log"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
@@ -328,7 +589,7 @@ public sealed class RawReplTests : IDisposable
     [Fact]
     public async Task Exec_BannerFromBeforeCtrlA_DoesNotCount()
     {
-        link.Emit("raw REPL; CTRL-B to exit\r\n>");
+        link.OnReset = "raw REPL; CTRL-B to exit\r\n>";
         link.On(Probe, "REPL OK\r\n");
         await repl.StopAtReplAsync(CancellationToken.None);
 

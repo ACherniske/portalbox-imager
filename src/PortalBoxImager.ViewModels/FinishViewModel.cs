@@ -4,11 +4,17 @@ using PortalBoxImager.ViewModels.Services;
 
 namespace PortalBoxImager.ViewModels;
 
-/// <summary>The end of a run that worked: the MAC to enter in the Maker Portal, what the server said, and what to do next.</summary>
+/// <summary>
+/// The end of a run that worked: the MAC to enter in the Maker Portal, what the server said, what
+/// to do next, and a Card Check of the box.
+/// </summary>
 public sealed partial class FinishViewModel(
-    string? mac, StartupReport? startup, string? finalVersion, IClipboard clipboard, Action setUpAnother, Action openLog)
+    string? mac, StartupReport? startup, string? finalVersion, CardCheckViewModel cardCheck, IClipboard clipboard,
+    Action setUpAnother, Action openLog)
 {
     public string Mac { get; } = mac ?? "";
+
+    public CardCheckViewModel CardCheck { get; } = cardCheck;
 
     /// <summary>The server's startup answer in plain words.</summary>
     public string StartupMeaning { get; } = startup?.Result switch
@@ -32,8 +38,13 @@ public sealed partial class FinishViewModel(
     [RelayCommand]
     private void CopyMac() => clipboard.SetText(Mac);
 
+    /// <summary>Ends a card check first, so the box is back in its app before the main screen shows.</summary>
     [RelayCommand]
-    private void SetUpAnother() => setUpAnother();
+    private async Task SetUpAnotherAsync()
+    {
+        await CardCheck.EndAsync();
+        setUpAnother();
+    }
 
     [RelayCommand]
     private void OpenLog() => openLog();

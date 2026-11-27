@@ -13,7 +13,8 @@
         <!-- Mode -->
         <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
             <RadioButton Content="Set Up Box" IsChecked="{Binding IsNewBox}" ToolTip="Install everything on a new or wiped box" Margin="0,0,20,0" FontWeight="SemiBold" />
-            <RadioButton Content="Update Box" IsChecked="{Binding IsUpdate}" ToolTip="Change a box that already runs Portal Box" FontWeight="SemiBold" />
+            <RadioButton Content="Update Box" IsChecked="{Binding IsUpdate}" ToolTip="Change a box that already runs Portal Box" Margin="0,0,20,0" FontWeight="SemiBold" />
+            <RadioButton Content="Check Box" IsChecked="{Binding IsCheck}" ToolTip="Look at a box's settings and log without changing anything" FontWeight="SemiBold" />
         </StackPanel>
 
         <!-- What goes on the box, and which box -->
@@ -36,7 +37,8 @@
 
                 <TextBlock Grid.Row="0" Text="Location:" Style="{StaticResource FieldLabel}" />
                 <ComboBox Grid.Row="0" Grid.Column="1" Margin="0,0,0,6"
-                          ItemsSource="{Binding Sites}" SelectedItem="{Binding SelectedSite}" DisplayMemberPath="Name" />
+                          ItemsSource="{Binding Sites}" SelectedItem="{Binding SelectedSite}" DisplayMemberPath="Name"
+                          ToolTip="{Binding LocationToolTip}" />
                 <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" Margin="0,0,0,6">
                     <Button Content="New…" Command="{Binding NewSiteCommand}" Style="{StaticResource SideButton}" ToolTip="Make a new location" />
                     <Button Content="Edit…" Command="{Binding EditSiteCommand}" Style="{StaticResource SideButton}" ToolTip="Change, export or delete this location" />
@@ -48,15 +50,19 @@
                           ItemsSource="{Binding Firmware}" SelectedItem="{Binding SelectedFirmware}" />
                 <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding FirmwareNotice}" Style="{StaticResource WarningText}" />
 
-                <TextBlock Grid.Row="3" Text="Hardware:" Style="{StaticResource FieldLabel}" />
+                <TextBlock Grid.Row="3" Text="Hardware:" Style="{StaticResource FieldLabel}"
+                           Visibility="{Binding IsRunOptionsVisible, Converter={StaticResource BoolToVis}}" />
                 <ComboBox Grid.Row="3" Grid.Column="1" Margin="0,0,0,6"
-                          ItemsSource="{Binding Hardware}" SelectedItem="{Binding SelectedHardware}" />
-                <StackPanel Grid.Row="3" Grid.Column="2" Orientation="Horizontal" Margin="0,0,0,6">
+                          ItemsSource="{Binding Hardware}" SelectedItem="{Binding SelectedHardware}"
+                          Visibility="{Binding IsRunOptionsVisible, Converter={StaticResource BoolToVis}}" />
+                <StackPanel Grid.Row="3" Grid.Column="2" Orientation="Horizontal" Margin="0,0,0,6"
+                            Visibility="{Binding IsRunOptionsVisible, Converter={StaticResource BoolToVis}}">
                     <Button Content="New…" Command="{Binding NewHardwareCommand}" Style="{StaticResource SideButton}" ToolTip="Make a new build from the chosen release's defaults" />
                     <Button Content="Edit…" Command="{Binding EditHardwareCommand}" Style="{StaticResource SideButton}" ToolTip="Change, export or delete this build" />
                     <Button Content="Import…" Command="{Binding ImportHardwareCommand}" Style="{StaticResource SideButton}" ToolTip="Add a build from a .pbhw file" />
                 </StackPanel>
-                <TextBlock Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding HardwareNotice}" Style="{StaticResource WarningText}" />
+                <TextBlock Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding HardwareNotice}" Style="{StaticResource WarningText}"
+                           Visibility="{Binding IsRunOptionsVisible, Converter={StaticResource BoolToVis}}" />
 
                 <TextBlock Grid.Row="5" Text="Box:" Style="{StaticResource FieldLabel}" />
                 <ComboBox Grid.Row="5" Grid.Column="1" Margin="0,0,0,6"
@@ -81,7 +87,7 @@
         </GroupBox>
 
         <!-- What the run does -->
-        <GroupBox Grid.Row="2" Header="Options">
+        <GroupBox Grid.Row="2" Header="Options" Visibility="{Binding IsRunOptionsVisible, Converter={StaticResource BoolToVis}}">
             <StackPanel Margin="0,4,0,2">
                 <CheckBox Content="Erase First (Recommended)" IsChecked="{Binding Erase}" ToolTip="Wipe the whole board before installing the firmware" Margin="0,0,0,6"
                           Visibility="{Binding IsNewBox, Converter={StaticResource BoolToVis}}" />
@@ -94,6 +100,10 @@
                 <CheckBox Content="Dev Mode" IsChecked="{Binding DevMode}" ToolTip="For a box on your workbench: no updates, no restarts when it freezes" />
             </StackPanel>
         </GroupBox>
+
+        <TextBlock Grid.Row="2" Style="{StaticResource NoteText}" Margin="2,0,0,8"
+                   Text="Check Box changes nothing on the box. It compares the box with this Firmware release and your saved locations and hardware builds."
+                   Visibility="{Binding IsCheck, Converter={StaticResource BoolToVis}}" />
 
         <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
             <Button Content="{Binding MainButtonText}" Command="{Binding StartCommand}"

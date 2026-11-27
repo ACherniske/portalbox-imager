@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using PortalBoxImager.Core.Box;
 
@@ -43,6 +44,24 @@ public class PyLiteralTests
     {
         Assert.Equal("True", PyLiteral.Bool(true));
         Assert.Equal("False", PyLiteral.Bool(false));
+    }
+
+    // Invariant digits whatever the PC's culture: a minus sign or group separator would be a syntax error.
+    [Fact]
+    public void Int_IsInvariantDigits()
+    {
+        var culture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = new CultureInfo("sv-SE") { NumberFormat = { NegativeSign = "−" } };
+            Assert.Equal("20000", PyLiteral.Int(20_000));
+            Assert.Equal("-5", PyLiteral.Int(-5));
+            Assert.Equal("9223372036854775807", PyLiteral.Int(long.MaxValue));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
     }
 
     [Fact]

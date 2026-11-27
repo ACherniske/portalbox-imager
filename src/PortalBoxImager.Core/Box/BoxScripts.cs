@@ -131,10 +131,62 @@ public static class BoxScripts
         recovery.clear_state()
         """);
 
-    /// <summary>Prints <c>@@</c> and the WiFi MAC as the server stores it (12 lowercase hex).</summary>
+    /// <summary>
+    /// Prints <c>@@</c> and the WiFi MAC as the server stores it (12 lowercase hex), as the
+    /// firmware's <c>api.mac()</c> does, but without the app's modules, so a box with only
+    /// MicroPython on it (or no <c>config/settings.py</c>) still answers.
+    /// </summary>
     public static BoxCommand Mac() => new("""
-        from core import api
-        print('@@' + api.mac())
+        import network
+        print('@@' + ''.join('%02x' % b for b in network.WLAN(network.STA_IF).config('mac')))
+        """);
+
+    /// <summary>
+    /// Prints one <c>@@LOC</c> line that <see cref="Checks.BoxLocation.Parse"/> reads: the server
+    /// address, the WiFi name and security type, the update settings and whether
+    /// <c>/ca-cert.pem</c> is there. It copies those fields by name, so no password, hash or
+    /// token ever leaves the box. A missing or damaged file gives nulls for its fields.
+    /// </summary>
+    public static BoxCommand ReadLocation() => new("""
+        import json, os
+        def _cfg(p):
+            try:
+                with open(p) as f:
+                    d = json.load(f)
+                return d if isinstance(d, dict) else {}
+            except Exception:
+                return {}
+        _a = _cfg('/config/api_config.json')
+        _w = _cfg('/config/wifi_config.json')
+        _o = _cfg('/config/ota_config.json')
+        try:
+            os.stat('/ca-cert.pem')
+            _ca = True
+        except OSError:
+            _ca = False
+        print('@@LOC ' + json.dumps({'url': _a.get('url'), 'ssid': _w.get('ssid'), 'network_type': _w.get('network_type'), 'eap_method': _w.get('eap_method'), 'ota_enabled': _o.get('enabled'), 'ota_user': _o.get('user'), 'ota_repository': _o.get('repository'), 'ca_cert': _ca}))
+        """);
+
+    /// <summary>
+    /// Prints a file for <see cref="Checks.BoxText.Parse"/>: <c>@@TEXT -</c> when it does not exist,
+    /// else <c>@@TEXT +</c> then one <c>@@TEXT &lt;base64&gt;</c> line per 1536 bytes, so a 16 KB log
+    /// never needs one big string in the box's memory.
+    /// </summary>
+    public static BoxCommand ReadText(string devicePath) => new($"""
+        import ubinascii
+        try:
+            _f = open({PyLiteral.Str(Abs(devicePath))}, 'rb')
+        except OSError:
+            _f = None
+            print('@@TEXT -')
+        if _f:
+            print('@@TEXT +')
+            with _f:
+                while True:
+                    _c = _f.read(1536)
+                    if not _c:
+                        break
+                    print('@@TEXT ' + ubinascii.b2a_base64(_c).decode().strip())
         """);
 
     /// <summary>Turns dev mode on (creates <c>/config/dev_mode</c>) or off (removes it).</summary>

@@ -22,10 +22,18 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
 
     private readonly object gate = new();
     private readonly StringBuilder pending = new();
+
+    // LateReply: what the quiet command printed after its reader gave up, and the USB bridge holding it.
+    private string? late;
+    private readonly StringBuilder bridge = new();
     private readonly List<byte> input = [];
     private readonly Dictionary<string, List<byte>> parts = new(StringComparer.Ordinal);
     private Mode mode = Mode.App;
     private bool formatted = true;
+    private bool wifiConnected;
+
+    // The firmware's core/api_mock.py cards that it accepts.
+    private static readonly HashSet<string> TestCards = ["23BE9603", "73889103", "C38EC002"];
 
     private enum Mode { Booting, App, Friendly, Raw }
 
@@ -62,11 +70,77 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
     /// <summary>The write chunk with this number (counting from 1 over the box's life) pulls the cable instead.</summary>
     public int? DisconnectOnChunk { get; set; }
 
+    /// <summary>The cable is pulled when a command containing this text runs, once.</summary>
+    public string? DisconnectOn { get; set; }
+
+    /// <summary>Another program has the port: opening it throws <see cref="PortBusyException"/>.</summary>
+    public bool Busy { get; set; }
+
     /// <summary>How many more <c>REPL OK</c> probes go unanswered (a box still formatting its filesystem).</summary>
     public int RefuseRepl { get; set; }
 
     /// <summary>Set after a flash: the next boot formats the filesystem this many probes long.</summary>
     public int RefuseReplAfterFlash { get; set; }
+
+    /// <summary>Any command containing this text fails with a Python error.</summary>
+    public string? FailOn { get; set; }
+
+    /// <summary>The next command containing this text runs but never answers, once: a box stuck in it.</summary>
+    public string? QuietOn { get; set; }
+
+    /// <summary>
+    /// The quiet command does answer, late: its reply waits in the USB bridge, which neither a close
+    /// nor a reset clears, and comes first in a read once the port is opened again or the box reset.
+    /// </summary>
+    public bool LateReply { get; set; }
+
+    /// <summary>The next read waits for this (or its cancel), once: a box in the middle of a long answer.</summary>
+    public TaskCompletionSource? HoldNextRead { get; set; }
+
+    /// <summary>The held read waits for <see cref="HoldNextRead"/> only, ignoring the cancel: a hung port.</summary>
+    public bool HoldIgnoresCancel { get; set; }
+
+    // ---- CardScripts: WiFi, the card reader and the server (the api config is the box's own file)
+
+    /// <summary>SetUpWifi joins when the box has a <c>config/wifi_config.json</c>; false: it fails.</summary>
+    public bool WifiJoins { get; set; } = true;
+
+    /// <summary>SetUpWifi prints fail, but the WiFi comes up anyway (a join finishing after the box's own retries).</summary>
+    public bool WifiJoinsLate { get; set; }
+
+    /// <summary><c>ENABLE_RFID</c> in the box's settings.</summary>
+    public bool RfidEnabled { get; set; } = true;
+
+    /// <summary>The reader is on but does not start.</summary>
+    public bool ReaderFails { get; set; }
+
+    /// <summary>The UID (upper-case hex, 4 bytes) of the card on the reader, or null for none.</summary>
+    public string? CardUid { get; set; }
+
+    /// <summary>What the server answers an activation, or null for no answer.</summary>
+    public int? ServerStatus { get; set; } = 200;
+
+    /// <summary>The equipment's time limit in an accepted answer, or null to leave it out.</summary>
+    public int? ServerTimeoutMinutes { get; set; } = 60;
+
+    /// <summary>How many deactivate calls fail before one goes through.</summary>
+    public int DeactivateFails { get; set; }
+
+    /// <summary>Activations that reached the server.</summary>
+    public int Activations { get; private set; }
+
+    /// <summary>Deactivations that reached the server.</summary>
+    public int Deactivations { get; private set; }
+
+    internal TaskCompletionSource? TakeHold()
+    {
+        lock (gate)
+        {
+            var hold = HoldNextRead;
+            HoldNextRead = null;
+            return hold;
+        }
+    }
 
     public int Chunks { get; private set; }
 
@@ -82,6 +156,9 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
     public List<string> OpenedPorts { get; } = [];
 
     public List<TimeSpan> ResetTimes { get; } = [];
+
+    /// <summary>Raised (under the box's lock) for each command the box has received whole, before it runs.</summary>
+    public event Action<string>? CommandReceived;
 
     /// <summary>Every command the box ran, in order.</summary>
     public List<string> Commands { get; } = [];
@@ -102,12 +179,15 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
 
     public ISerialLink Open(string portName)
     {
+        if (Busy)
+            throw new PortBusyException(portName, new UnauthorizedAccessException("fake port in use"));
         lock (gate)
         {
             Opens++;
             OpenLinks++;
             OpenedPorts.Add(portName);
             pending.Clear();
+            ReleaseLate();
         }
 
         return new FakeBoxLink(this, portName);
@@ -151,7 +231,14 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
         {
             ResetTimes.Add(Time.Elapsed);
             Boot();
+            ReleaseLate();
         }
+    }
+
+    private void ReleaseLate()
+    {
+        bridge.Append(late);
+        late = null;
     }
 
     /// <summary>The cable came out: the box loses power and boots again when it returns.</summary>
@@ -167,7 +254,8 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
         {
             if (mode == Mode.Booting && pending.Length == 0)
                 RunApp();
-            var s = pending.ToString();
+            var s = bridge.ToString() + pending;
+            bridge.Clear();
             pending.Clear();
             return s;
         }
@@ -186,6 +274,7 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
     private void Boot()
     {
         mode = Mode.Booting;
+        wifiConnected = false;
         input.Clear();
         pending.Clear();
         if (!formatted)
@@ -287,7 +376,27 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
                     throw new BoxDisconnectedException(new IOException("fake cable pulled"));
                 }
 
+                if (DisconnectOn is not null && code.Contains(DisconnectOn, StringComparison.Ordinal))
+                {
+                    DisconnectOn = null;
+                    PowerCycle();
+                    throw new BoxDisconnectedException(new IOException("fake cable pulled"));
+                }
+
                 Commands.Add(code);
+                CommandReceived?.Invoke(code);
+                if (QuietOn is not null && code.Contains(QuietOn, StringComparison.Ordinal))
+                {
+                    QuietOn = null;
+                    if (LateReply)
+                    {
+                        var (lateOut, lateErr) = Run(code);
+                        late = "OK" + lateOut + '\x04' + lateErr + "\x04>";
+                    }
+
+                    break;
+                }
+
                 var (stdout, stderr) = Run(code);
                 pending.Append("OK").Append(stdout).Append('\x04').Append(stderr).Append("\x04>");
                 break;
@@ -301,6 +410,12 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
     {
         try
         {
+            if (FailOn is not null && code.Contains(FailOn, StringComparison.Ordinal))
+                return ("", Error("OSError: [Errno 5] EIO"));
+            if (code.Contains("system._connect_wifi(", StringComparison.Ordinal))
+                return (SetUpWifi(), "");
+            if (code.Contains("detect_card(", StringComparison.Ordinal))
+                return (CheckCard(), "");
             if (code.Contains("_walk('/', _out)", StringComparison.Ordinal))
                 return (ReadBox(), "");
             if (code.Contains("a2b_base64(", StringComparison.Ordinal))
@@ -315,8 +430,19 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
                 return ("", "");
             }
 
-            if (code.Contains("api.mac()", StringComparison.Ordinal))
+            if (code.Contains("print('@@LOC '", StringComparison.Ordinal))
+                return (ReadLocation(), "");
+            if (code.Contains("print('@@TEXT +')", StringComparison.Ordinal))
+                return (ReadText(Path(ReadPath().Match(code).Groups[1].Value)), "");
+            if (code.Contains("network.WLAN(network.STA_IF).config('mac')", StringComparison.Ordinal))
                 return ("@@" + Mac + "\r\n", "");
+            if (code.Contains("api.mac()", StringComparison.Ordinal))
+            {
+                // The app's api module imports recovery and config.settings, as on a real box.
+                if (!(Has("core/api.py") || Has("core/api.mpy")) || !Has("recovery.py") || !Has("config/settings.py"))
+                    return ("", Error("ImportError: no module named 'core.api'"));
+                return ("@@" + Mac + "\r\n", "");
+            }
             if (code.Contains("ota.create_config(", StringComparison.Ordinal))
                 return Store("config/ota_config.json", code);
             if (code.Contains("WiFiConfig()", StringComparison.Ordinal))
@@ -348,6 +474,136 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
                         && !f.Key.StartsWith("ota/", StringComparison.Ordinal) && !f.Key.StartsWith("sd/", StringComparison.Ordinal))
             .ToDictionary(f => f.Key, f => GitBlob.Sha(f.Value));
         return "@@" + JsonSerializer.Serialize(new { files, mpy = MpyRaw, version = Version }) + "\r\n";
+    }
+
+    // BoxScripts.ReadLocation: the named fields of the three config files, nulls for a missing or damaged file.
+    private string ReadLocation()
+    {
+        JsonElement Config(string path)
+        {
+            try
+            {
+                var e = JsonDocument.Parse(Files.GetValueOrDefault(path) ?? []).RootElement;
+                return e.ValueKind == JsonValueKind.Object ? e : default;
+            }
+            catch (JsonException)
+            {
+                return default;
+            }
+        }
+
+        static object? Field(JsonElement o, string name) =>
+            o.ValueKind == JsonValueKind.Object && o.TryGetProperty(name, out var v) ? v : null;
+
+        JsonElement api = Config("config/api_config.json"), wifi = Config("config/wifi_config.json"), ota = Config("config/ota_config.json");
+        var fields = new Dictionary<string, object?>
+        {
+            ["url"] = Field(api, "url"),
+            ["ssid"] = Field(wifi, "ssid"),
+            ["network_type"] = Field(wifi, "network_type"),
+            ["eap_method"] = Field(wifi, "eap_method"),
+            ["ota_enabled"] = Field(ota, "enabled"),
+            ["ota_user"] = Field(ota, "user"),
+            ["ota_repository"] = Field(ota, "repository"),
+            ["ca_cert"] = Has("ca-cert.pem"),
+        };
+        return "@@LOC " + JsonSerializer.Serialize(fields) + "\r\n";
+    }
+
+    // CardScripts.SetUpWifi: the box's saved WiFi; a restart drops the connection.
+    private string SetUpWifi()
+    {
+        if (!Has("config/wifi_config.json"))
+            return "@@WIFI none\r\n";
+        if (WifiJoinsLate)
+        {
+            wifiConnected = true;
+            return "@@WIFI fail\r\n";
+        }
+
+        if (!WifiJoins)
+            return "@@WIFI fail\r\n";
+        wifiConnected = true;
+        return "@@WIFI ok\r\n";
+    }
+
+    // CardScripts.CheckCard, as core/api.py answers: no api config, no WiFi or no answer is no status;
+    // url "" is the test cards; a 200 is ended at once, retried once.
+    private string CheckCard()
+    {
+        if (!RfidEnabled)
+            return "@@CARD off\r\n";
+        if (ReaderFails)
+            return "@@CARD fail\r\n";
+        if (CardUid is not { } uid)
+            return "@@CARD none\r\n";
+
+        var url = ApiUrl();
+        var mock = url == "";
+        bool accepted;
+        int? status = null;
+        long? timeoutMs = null;
+        bool? ended = null;
+        if (mock)
+        {
+            accepted = TestCards.Contains(uid);
+            if (accepted)
+                ended = true;
+        }
+        else if (url is null || !wifiConnected)
+        {
+            accepted = false;
+        }
+        else
+        {
+            Activations++;
+            status = ServerStatus;
+            accepted = status == 200;
+            if (accepted)
+            {
+                timeoutMs = ServerTimeoutMinutes * 60_000L;
+                ended = Deactivate() || Deactivate();
+            }
+        }
+
+        static string Or(object? v) => v?.ToString() ?? "-";
+        var card = Convert.ToInt64(uid, 16);
+        return $"@@CARD {uid} {card} {(accepted ? 1 : 0)} {Or(status)} {Or(timeoutMs)} {Or(ended is null ? null : ended.Value ? 1 : 0)} {(mock ? 1 : 0)}\r\n";
+    }
+
+    private bool Deactivate()
+    {
+        Deactivations++;
+        if (DeactivateFails <= 0)
+            return true;
+        DeactivateFails--;
+        return false;
+    }
+
+    private string? ApiUrl()
+    {
+        try
+        {
+            var e = JsonDocument.Parse(Files.GetValueOrDefault("config/api_config.json") ?? []).RootElement;
+            return e.ValueKind == JsonValueKind.Object && e.TryGetProperty("url", out var url) && url.ValueKind == JsonValueKind.String
+                ? url.GetString()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    // BoxScripts.ReadText: "-" for a missing file, else "+" and 1536-byte base64 pieces.
+    private string ReadText(string path)
+    {
+        if (!Files.TryGetValue(path, out var data))
+            return "@@TEXT -\r\n";
+        var s = new StringBuilder("@@TEXT +\r\n");
+        for (var at = 0; at < data.Length; at += 1536)
+            s.Append("@@TEXT ").Append(Convert.ToBase64String(data, at, Math.Min(1536, data.Length - at))).Append("\r\n");
+        return s.ToString();
     }
 
     private (string, string) WriteChunk(string code)
@@ -417,6 +673,9 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
 
     [GeneratedRegex("""open\(("(?:[^"\\]|\\.)*"), "(wb|ab)"\)""")]
     private static partial Regex OpenPart();
+
+    [GeneratedRegex("""open\(("(?:[^"\\]|\\.)*"), 'rb'\)""")]
+    private static partial Regex ReadPath();
 
     [GeneratedRegex("""a2b_base64\("([^"]*)"\)""")]
     private static partial Regex Base64();

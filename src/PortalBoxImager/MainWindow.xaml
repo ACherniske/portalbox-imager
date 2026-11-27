@@ -28,6 +28,14 @@
                         <DataTemplate DataType="{x:Type vm:FailureViewModel}">
                             <TextBlock Text="{Binding Heading}" FontSize="11" />
                         </DataTemplate>
+                        <DataTemplate DataType="{x:Type vm:CheckBoxViewModel}">
+                            <TextBlock x:Name="State" Text="Checked" FontSize="11" />
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding IsReading}" Value="True">
+                                    <Setter TargetName="State" Property="Text" Value="Reading" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
                     </ContentControl.Resources>
                 </ContentControl>
             </StatusBarItem>

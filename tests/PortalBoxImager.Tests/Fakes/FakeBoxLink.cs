@@ -29,19 +29,21 @@ public sealed class FakeBoxLink(FakeBox box, string portName) : ISerialLink
         return Task.CompletedTask;
     }
 
-    public Task<byte[]> ReadAsync(TimeSpan wait, CancellationToken ct)
+    public async Task<byte[]> ReadAsync(TimeSpan wait, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         ThrowIfDead();
+        if (box.TakeHold() is { } hold)
+            await (box.HoldIgnoresCancel ? hold.Task : hold.Task.WaitAsync(ct));
         var output = box.Take();
         if (output.Length == 0)
         {
             box.Time.Advance(wait);
-            return Task.FromResult(Array.Empty<byte>());
+            return [];
         }
 
         box.Time.Advance(TimeSpan.FromMilliseconds(1));
-        return Task.FromResult(System.Text.Encoding.UTF8.GetBytes(output));
+        return System.Text.Encoding.UTF8.GetBytes(output);
     }
 
     public void PulseReset()

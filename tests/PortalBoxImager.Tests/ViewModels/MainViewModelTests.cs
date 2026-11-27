@@ -487,8 +487,9 @@ public sealed class MainViewModelTests : IDisposable
 
     // --- closing the window
 
-    private static ScriptedStep Endless(Action? stopped = null) => new("Download", async (_, ct) =>
+    private static ScriptedStep Endless(Action? stopped = null, TaskCompletionSource? started = null) => new("Download", async (_, ct) =>
     {
+        started?.TrySetResult();
         try
         {
             await Task.Delay(Timeout.Infinite, ct);
@@ -532,9 +533,12 @@ public sealed class MainViewModelTests : IDisposable
     public async Task Close_WhileRunning_Confirmed_WaitsForTheStepToStop()
     {
         var stopped = false;
-        h.Steps = _ => [Endless(() => stopped = true)];
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        h.Steps = _ => [Endless(() => stopped = true, started)];
         var vm = await h.LoadedAsync();
         var running = vm.StartCommand.ExecuteAsync(null);
+        // A cancel before the step is on a thread skips it (nothing to stop), so wait until it runs.
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         var close = await vm.CloseAsync().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
@@ -634,6 +638,117 @@ public sealed class MainViewModelTests : IDisposable
         finish.CopyMacCommand.Execute(null);
 
         Assert.Equal("aabbccddeeff", h.Clipboard.Text);
+    }
+
+    // --- card check on the finish page
+
+    private async Task<(MainViewModel Vm, FinishViewModel Finish)> FinishedWithACardAsync()
+    {
+        h.Steps = _ => [Finishes()];
+        h.Run.PutBoxInService();
+        h.Run.Box.CardUid = "23BE9603";
+        var vm = await h.LoadedAsync();
+        await vm.StartCommand.ExecuteAsync(null);
+        return (vm, Assert.IsType<FinishViewModel>(vm.CurrentPage));
+    }
+
+    [Fact]
+    public async Task Finish_CardCheck_AppendsToTheRenamedRunLog()
+    {
+        var (_, finish) = await FinishedWithACardAsync();
+
+        await finish.CardCheck.CheckCommand.ExecuteAsync(null);
+        await finish.SetUpAnotherCommand.ExecuteAsync(null);
+
+        Assert.Equal("Accepted", finish.CardCheck.Headline);
+        finish.OpenLogCommand.Execute(null);
+        var log = Assert.Single(h.Shell.Opened);
+        Assert.EndsWith("-aabbccddeeff.log", log);
+        Assert.Equal([log], Directory.EnumerateFiles(h.Run.Paths.Logs));
+        var text = File.ReadAllText(log);   // closed again: nothing holds it open
+        Assert.Contains("--- Check Startup", text);
+        Assert.Contains("Card check: card read; Accepted; 60 min time limit", text);
+        Assert.DoesNotContain("23BE9603", text, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("599692803", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Leaving_Finish_RestartsBox()
+    {
+        var (vm, finish) = await FinishedWithACardAsync();
+        await finish.CardCheck.CheckCommand.ExecuteAsync(null);
+        var resets = h.Run.Box.ResetTimes.Count;
+
+        await finish.SetUpAnotherCommand.ExecuteAsync(null);
+
+        Assert.Same(vm, vm.CurrentPage);
+        Assert.Equal((resets + 1, 0, false), (h.Run.Box.ResetTimes.Count, h.Run.Box.OpenLinks, h.Run.Box.AtRepl));
+    }
+
+    [Fact]
+    public async Task Leaving_Finish_WithoutACardCheck_LeavesTheBoxAlone()
+    {
+        var (vm, finish) = await FinishedWithACardAsync();
+
+        await finish.SetUpAnotherCommand.ExecuteAsync(null);
+
+        Assert.Same(vm, vm.CurrentPage);
+        Assert.Equal(0, h.Run.Box.Opens);
+    }
+
+    [Fact]
+    public async Task Closing_App_MidCheck_CancelsAndRestarts()
+    {
+        var (vm, finish) = await FinishedWithACardAsync();
+        h.Run.Box.CommandReceived += code =>
+        {
+            if (code.Contains("detect_card(", StringComparison.Ordinal))
+                h.Run.Box.HoldNextRead = new TaskCompletionSource();
+        };
+        var check = finish.CardCheck.CheckCommand.ExecuteAsync(null);
+        Assert.True(finish.CardCheck.IsChecking);
+
+        Assert.True(await vm.CloseAsync().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+
+        Assert.True(check.IsCompleted);
+        Assert.Equal((0, false), (h.Run.Box.OpenLinks, h.Run.Box.AtRepl));
+        Assert.Equal(3, h.Run.Box.ResetTimes.Count);   // the stop, the stop again after the cancel, one restart
+    }
+
+    [Fact]
+    public async Task Closing_Again_WhileACardCheckEndHangs_ClosesAtOnce()
+    {
+        var (vm, finish) = await FinishedWithACardAsync();
+        var hung = new TaskCompletionSource();
+        h.Run.Box.HoldIgnoresCancel = true;   // a port that hangs after an unplug
+        h.Run.Box.CommandReceived += code =>
+        {
+            if (code.Contains("detect_card(", StringComparison.Ordinal))
+                h.Run.Box.HoldNextRead = hung;
+        };
+        var check = finish.CardCheck.CheckCommand.ExecuteAsync(null);
+        Assert.True(finish.CardCheck.IsChecking);
+
+        var first = vm.CloseAsync();   // waits up to 10 s for the check to stop
+        Assert.False(first.IsCompleted);
+        var second = vm.CloseAsync();  // the window closing again (after that wait, or a second click)
+
+        Assert.True(second.IsCompleted, "the second close must not wait again");
+        Assert.True(await second);
+
+        hung.SetResult();
+        await Task.WhenAll(first, check).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+    }
+
+    [Fact]
+    public async Task Closing_App_AfterACheck_RestartsTheBox()
+    {
+        var (vm, finish) = await FinishedWithACardAsync();
+        await finish.CardCheck.CheckCommand.ExecuteAsync(null);
+
+        Assert.True(await vm.CloseAsync());
+
+        Assert.Equal((2, 0, false), (h.Run.Box.ResetTimes.Count, h.Run.Box.OpenLinks, h.Run.Box.AtRepl));
     }
 
     // --- about

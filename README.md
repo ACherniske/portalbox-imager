@@ -45,6 +45,27 @@ Pick **Update Box** for a box already in service. The steps are **Download**, **
 
 Anything not ticked is left as it is on the box.
 
+## Check a Box
+
+Pick **Check Box** to see what a box has without changing anything on it. It needs only the **Box**; **Firmware** is the release it compares with. The box stops while it is read and restarts into its app when the check ends. The page shows:
+
+- the box's **MAC** (**Copy** copies it for the Maker Portal), whether **Dev Mode** is on, and the version the box recorded;
+- **App**: whether its files match the chosen release, and which differ, including files left from an older release;
+- **Location**: which saved location has the same server, WiFi name and update settings, if any, and whether a PEAP or TTLS box is missing its CA certificate (the WiFi password is never read);
+- **Hardware**: release defaults, the same as one of your builds, or which settings are custom;
+- **Box Log**: the last 50 lines of the box's event log, in this PC's time. **Save Box Log…** saves the whole log to a file.
+
+The check writes its own log, like a run.
+
+## Check a Card
+
+**Card Check** is on the page at the end of a setup or update, and on the Check Box page. Press it, then tap a card on the box's reader within 20 seconds. The page shows the card's number (**Copy** copies it), its UID, and what the portal says: **Accepted** with the time limit, **Refused**, **This box isn't on the portal yet**, **Equipment is out of service**, or **Couldn't reach the server**. A box set up without a server checks its test cards instead.
+
+- The box pauses its app for the check and joins WiFi with its own saved settings; the first check can take up to 2 minutes while it joins. **Check Another Card** reuses that connection.
+- An accepted card starts a session on the portal, which the check ends at once: the portal shows a session of about a second for that card.
+- The box starts its app again when you leave the page (**Set Up Another Box**, **Done**, or closing the app). If the app is closed some other way (for example, killed from Task Manager), the box stays paused until its power is turned off and on again.
+- The card number and UID are never written to the log.
+
 ## Hardware Builds
 
 A box's `pins.py` and `settings.py` come from the release. **Release Defaults** uses them as published. If your boxes are wired differently, **New…** beside Hardware makes a *build*. Its **Pins** tab shows which GPIO each part uses and flags pins the board does not have or that two parts share. Its **Settings** tab covers LED count, buzzer and the like. Changed rows are bold, and **Reset All** puts everything back to the release default. Builds export to `.pbhw` files, which hold no secrets.

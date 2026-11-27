@@ -2,6 +2,8 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using PortalBoxImager.Core;
+using PortalBoxImager.Core.Cards;
+using PortalBoxImager.Core.Logging;
 using PortalBoxImager.Core.Profiles;
 using PortalBoxImager.Core.Releases;
 using PortalBoxImager.Core.Runs;
@@ -34,6 +36,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private int listing;
     private RunViewModel? run;
     private Task<RunOutcome>? runEnd;
+    private CheckBoxViewModel? check;
+    private RunLog? cardLog;
+
+    // The card check end a close started: a second close does not wait for it again.
+    private Task? cardCheckEnd;
     private bool gettingRelease;
 
     /// <param name="plan">The steps for a run's options; by default the new-box or update plan.</param>
@@ -62,16 +69,53 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     // --- mode
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsUpdate), nameof(MainButtonText))]
-    public partial bool IsNewBox { get; set; }
+    [NotifyPropertyChangedFor(nameof(IsNewBox), nameof(IsUpdate), nameof(IsCheck), nameof(MainButtonText), nameof(IsRunOptionsVisible), nameof(LocationToolTip))]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand))]
+    public partial BoxMode Mode { get; set; }
+
+    // One per radio button. A button that loses its tick sets false, which leaves the mode alone.
+    public bool IsNewBox
+    {
+        get => Mode == BoxMode.SetUp;
+        set
+        {
+            if (value)
+                Mode = BoxMode.SetUp;
+        }
+    }
 
     public bool IsUpdate
     {
-        get => !IsNewBox;
-        set => IsNewBox = !value;
+        get => Mode == BoxMode.Update;
+        set
+        {
+            if (value)
+                Mode = BoxMode.Update;
+        }
     }
 
-    public string MainButtonText => IsNewBox ? "Set Up Box" : "Update Box";
+    public bool IsCheck
+    {
+        get => Mode == BoxMode.Check;
+        set
+        {
+            if (value)
+                Mode = BoxMode.Check;
+        }
+    }
+
+    /// <summary>Hardware and the run's ticks: they don't apply to Check Box.</summary>
+    public bool IsRunOptionsVisible => Mode != BoxMode.Check;
+
+    /// <summary>In Check mode the location only chooses the update repository whose releases are listed.</summary>
+    public string? LocationToolTip => Mode == BoxMode.Check ? "Lists the releases to compare with." : null;
+
+    public string MainButtonText => Mode switch
+    {
+        BoxMode.SetUp => "Set Up Box",
+        BoxMode.Update => "Update Box",
+        _ => "Check Box",
+    };
 
     // --- firmware
 
@@ -188,11 +232,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             DevMode = false;
     }
 
-    private bool CanStart => SelectedFirmware is not null && SelectedSite is not null && SelectedBox is not null && !gettingRelease;
+    // Check Box needs only a box: Firmware is just what it compares with, and the location only lists the releases.
+    private bool CanStart =>
+        SelectedBox is not null && !gettingRelease
+        && (Mode == BoxMode.Check || (SelectedFirmware is not null && SelectedSite is not null));
 
     [RelayCommand(CanExecute = nameof(CanStart))]
     private async Task StartAsync()
     {
+        if (Mode == BoxMode.Check)
+        {
+            await StartCheckAsync();
+            return;
+        }
+
         var options = new RunOptions(
             IsNewBox ? RunMode.NewBox : RunMode.Update,
             RepoFor(SelectedSite),
@@ -222,6 +275,44 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         await RunToEndAsync(run);
     }
 
+    private async Task StartCheckAsync()
+    {
+        check?.Dispose();
+        check = null;
+        var request = new CheckBoxRequest(
+            SelectedBox!, SelectedFirmware?.Tag, RepoFor(SelectedSite), TokenFor(SelectedSite),
+            [.. Sites], [.. Hardware.Select(c => c.Profile).OfType<HardwareProfile>()]);
+        try
+        {
+            check = new CheckBoxViewModel(request, services, dialogs, clipboard, () => CurrentPage = this);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            dialogs.Inform(MainButtonText,
+                $"Cannot create the check's log in {services.Paths.Logs}. Check you can write to that folder, then press {MainButtonText} again.");
+            return;
+        }
+
+        await CheckToEndAsync(check);
+    }
+
+    /// <summary>Shows the check page while it reads; a failure shows the failure page, whose Try Again reads again.</summary>
+    private async Task CheckToEndAsync(CheckBoxViewModel page)
+    {
+        CurrentPage = page;
+        if (await page.ReadAsync() is not { } error)
+            return;
+        CurrentPage = new FailureViewModel(
+            "Check Box Failed", error.Message, error.NextAction,
+            () => CheckToEndAsync(page),
+            () =>
+            {
+                page.Close();
+                CurrentPage = this;
+            },
+            () => shell.Open(page.LogPath));
+    }
+
     /// <summary>Shows the run until it ends, then its finish or failure page.</summary>
     private async Task RunToEndAsync(RunViewModel r)
     {
@@ -231,8 +322,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             r.CloseLog();
             var ctx = r.Context;
+            // Card Check reopens the run's log (now named by the MAC) and appends to it.
+            CloseCardLog();
+            var cardCheck = new CardCheckViewModel(
+                () => new CardChecker(services, cardLog ??= new RunLog(r.LogPath, services.Time), ctx.Session.Port), clipboard);
             CurrentPage = new FinishViewModel(
-                ctx.Mac, ctx.Startup, ctx.FinalVersion, clipboard, () => CurrentPage = this, () => shell.Open(r.LogPath));
+                ctx.Mac, ctx.Startup, ctx.FinalVersion, cardCheck, clipboard,
+                () =>
+                {
+                    CloseCardLog();
+                    CurrentPage = this;
+                },
+                () => shell.Open(r.LogPath));
             return;
         }
 
@@ -471,6 +572,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// </summary>
     public async Task<bool> CloseAsync()
     {
+        // A check changes nothing on the box: stop it without asking, so the box is restarted before the window goes.
+        if (check is { IsReading: true } reading)
+        {
+            await reading.CancelAsync();
+            return true;
+        }
+
+        // A card check paused the box: restart it (a running check is cancelled first).
+        if (CurrentPage is FinishViewModel { CardCheck: var finishCard })
+            return await EndCardCheckAsync(finishCard);
+        if (CurrentPage is CheckBoxViewModel { CardCheck: var checkCard })
+            return await EndCardCheckAsync(checkCard);
+
         if (run is not { IsRunning: true } r || runEnd is not { } end)
             return true;
         if (!dialogs.Confirm(
@@ -492,5 +606,36 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return true;
     }
 
-    public void Dispose() => run?.Dispose();
+    // Waits up to 10 s: a port that hangs must not keep the window open for ever. When an earlier
+    // close is still waiting on (or gave up on) the end, the window closes at once: waiting again
+    // would start over each time the window closes after that wait.
+    private async Task<bool> EndCardCheckAsync(CardCheckViewModel cardCheck)
+    {
+        if (cardCheckEnd is { IsCompleted: false })
+            return true;
+        cardCheckEnd = cardCheck.EndAsync();
+        try
+        {
+            await cardCheckEnd.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        catch (TimeoutException)
+        {
+            // The box stays paused until it is power-cycled (the README says so).
+        }
+
+        return true;
+    }
+
+    private void CloseCardLog()
+    {
+        cardLog?.Dispose();
+        cardLog = null;
+    }
+
+    public void Dispose()
+    {
+        run?.Dispose();
+        check?.Dispose();
+        CloseCardLog();
+    }
 }
