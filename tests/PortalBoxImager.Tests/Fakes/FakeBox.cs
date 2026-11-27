@@ -22,6 +22,10 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
 
     private readonly object gate = new();
     private readonly StringBuilder pending = new();
+
+    // LateReply: what the quiet command printed after its reader gave up, and the USB bridge holding it.
+    private string? late;
+    private readonly StringBuilder bridge = new();
     private readonly List<byte> input = [];
     private readonly Dictionary<string, List<byte>> parts = new(StringComparer.Ordinal);
     private Mode mode = Mode.App;
@@ -81,6 +85,15 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
     /// <summary>Any command containing this text fails with a Python error.</summary>
     public string? FailOn { get; set; }
 
+    /// <summary>The next command containing this text runs but never answers, once: a box stuck in it.</summary>
+    public string? QuietOn { get; set; }
+
+    /// <summary>
+    /// The quiet command does answer, late: its reply waits in the USB bridge, which neither a close
+    /// nor a reset clears, and comes first in a read once the port is opened again or the box reset.
+    /// </summary>
+    public bool LateReply { get; set; }
+
     /// <summary>The next read waits for this (or its cancel), once: a box in the middle of a long answer.</summary>
     public TaskCompletionSource? HoldNextRead { get; set; }
 
@@ -91,6 +104,9 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
 
     /// <summary>SetUpWifi joins when the box has a <c>config/wifi_config.json</c>; false: it fails.</summary>
     public bool WifiJoins { get; set; } = true;
+
+    /// <summary>SetUpWifi prints fail, but the WiFi comes up anyway (a join finishing after the box's own retries).</summary>
+    public bool WifiJoinsLate { get; set; }
 
     /// <summary><c>ENABLE_RFID</c> in the box's settings.</summary>
     public bool RfidEnabled { get; set; } = true;
@@ -141,6 +157,9 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
 
     public List<TimeSpan> ResetTimes { get; } = [];
 
+    /// <summary>Raised (under the box's lock) for each command the box has received whole, before it runs.</summary>
+    public event Action<string>? CommandReceived;
+
     /// <summary>Every command the box ran, in order.</summary>
     public List<string> Commands { get; } = [];
 
@@ -168,6 +187,7 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
             OpenLinks++;
             OpenedPorts.Add(portName);
             pending.Clear();
+            ReleaseLate();
         }
 
         return new FakeBoxLink(this, portName);
@@ -211,7 +231,14 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
         {
             ResetTimes.Add(Time.Elapsed);
             Boot();
+            ReleaseLate();
         }
+    }
+
+    private void ReleaseLate()
+    {
+        bridge.Append(late);
+        late = null;
     }
 
     /// <summary>The cable came out: the box loses power and boots again when it returns.</summary>
@@ -227,7 +254,8 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
         {
             if (mode == Mode.Booting && pending.Length == 0)
                 RunApp();
-            var s = pending.ToString();
+            var s = bridge.ToString() + pending;
+            bridge.Clear();
             pending.Clear();
             return s;
         }
@@ -356,6 +384,19 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
                 }
 
                 Commands.Add(code);
+                CommandReceived?.Invoke(code);
+                if (QuietOn is not null && code.Contains(QuietOn, StringComparison.Ordinal))
+                {
+                    QuietOn = null;
+                    if (LateReply)
+                    {
+                        var (lateOut, lateErr) = Run(code);
+                        late = "OK" + lateOut + '\x04' + lateErr + "\x04>";
+                    }
+
+                    break;
+                }
+
                 var (stdout, stderr) = Run(code);
                 pending.Append("OK").Append(stdout).Append('\x04').Append(stderr).Append("\x04>");
                 break;
@@ -474,6 +515,12 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
     {
         if (!Has("config/wifi_config.json"))
             return "@@WIFI none\r\n";
+        if (WifiJoinsLate)
+        {
+            wifiConnected = true;
+            return "@@WIFI fail\r\n";
+        }
+
         if (!WifiJoins)
             return "@@WIFI fail\r\n";
         wifiConnected = true;
