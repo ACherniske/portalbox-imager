@@ -127,5 +127,8 @@
         <DataTemplate DataType="{x:Type vm:FailureViewModel}">
             <views:FailureView />
         </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:CheckBoxViewModel}">
+            <views:CheckBoxView />
+        </DataTemplate>
     </Application.Resources>
 </Application>

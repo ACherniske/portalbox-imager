@@ -76,7 +76,10 @@ public sealed partial class CheckBoxViewModel : ObservableObject, IDisposable
 
     /// <summary>The app files that differ from the release, when one was compared.</summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAppFiles))]
     public partial IReadOnlyList<string> AppFiles { get; private set; } = [];
+
+    public bool HasAppFiles => AppFiles.Count > 0;
 
     /// <summary>"Same as &lt;location&gt;" or "No saved location matches".</summary>
     [ObservableProperty]
@@ -190,13 +193,15 @@ public sealed partial class CheckBoxViewModel : ObservableObject, IDisposable
         LogLines = BoxLogLines.Tail(Encoding.UTF8.GetString(r.EventsLog ?? []), 50, services.Time.LocalTimeZone);
         log.Write($"Check Box: app {AppLine}; location {LocationMatch}; hardware {HardwareLine}.");
         HasResult = true;
+        OnPropertyChanged(nameof(HasBoxLog));
         SaveBoxLogCommand.NotifyCanExecuteChanged();
     }
 
     [RelayCommand]
     private void CopyMac() => clipboard.SetText(Mac);
 
-    private bool HasBoxLog => eventsLog is not null || eventsLogOld is not null;
+    /// <summary>Whether the box has an event log to show and save.</summary>
+    public bool HasBoxLog => eventsLog is not null || eventsLogOld is not null;
 
     /// <summary>Saves <c>events.log.1</c> then <c>events.log</c> (the box rotates at 16 KB) as one file, byte for byte.</summary>
     [RelayCommand(CanExecute = nameof(HasBoxLog))]

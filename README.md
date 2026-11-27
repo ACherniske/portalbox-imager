@@ -45,6 +45,18 @@ Pick **Update Box** for a box already in service. The steps are **Download**, **
 
 Anything not ticked is left as it is on the box.
 
+## Check a Box
+
+Pick **Check Box** to see what a box has without changing anything on it. It needs only the **Box**; **Firmware** is the release it compares with. The box stops while it is read and restarts into its app when the check ends. The page shows:
+
+- the box's **MAC** (**Copy** copies it for the Maker Portal), whether **Dev Mode** is on, and the version the box recorded;
+- **App**: whether its files match the chosen release, and which differ;
+- **Location**: which saved location has the same server, WiFi name and update settings, if any (the WiFi password is never read);
+- **Hardware**: release defaults, the same as one of your builds, or which settings are custom;
+- **Box Log**: the last 50 lines of the box's event log, in this PC's time. **Save Box Log…** saves the whole log to a file.
+
+The check writes its own log, like a run.
+
 ## Hardware Builds
 
 A box's `pins.py` and `settings.py` come from the release. **Release Defaults** uses them as published. If your boxes are wired differently, **New…** beside Hardware makes a *build*. Its **Pins** tab shows which GPIO each part uses and flags pins the board does not have or that two parts share. Its **Settings** tab covers LED count, buzzer and the like. Changed rows are bold, and **Reset All** puts everything back to the release default. Builds export to `.pbhw` files, which hold no secrets.

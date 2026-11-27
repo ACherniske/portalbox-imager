@@ -101,10 +101,32 @@ public sealed class CheckBoxViewModelTests : IDisposable
         Assert.Equal(("80b54eea38b0", "Dev Mode: Off", "Box says: v0.2.0", ""), (page.Mac, page.DevModeText, page.BoxVersionLine, page.MpyLine));
         Assert.Equal("Matches v0.2.0", page.AppLine);
         Assert.Empty(page.AppFiles);
+        Assert.Equal((false, true), (page.HasAppFiles, page.HasBoxLog));
         Assert.Equal("Same as Example Makerspace", page.LocationMatch);
         Assert.Equal("portal.example.edu · ExampleNet (WPA2) · updates on from o/r", page.LocationLine);
         Assert.Equal("Release defaults", page.HardwareLine);
         Assert.Equal(["2026-11-26 01:13:57 server startup: ok", "Traceback (most recent call last):"], page.LogLines);
+    }
+
+    // The view is shown before the read ends, so it must hear about every line that fills.
+    [Fact]
+    public async Task Page_TellsTheViewWhenFilled()
+    {
+        PutMatchingBox();
+        var vm = await CheckModeAsync();
+        var hold = new TaskCompletionSource();
+        h.Run.Box.HoldNextRead = hold;
+        var start = vm.StartCommand.ExecuteAsync(null);
+        var page = Assert.IsType<CheckBoxViewModel>(vm.CurrentPage);
+        var changed = new List<string?>();
+        page.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        hold.SetResult();
+        await start.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        Assert.Superset(
+            new HashSet<string?> { "IsReading", "HasResult", "Mac", "AppLine", "HasAppFiles", "LocationLine", "HardwareLine", "LogLines", "HasBoxLog" },
+            changed.ToHashSet());
     }
 
     [Fact]
@@ -125,6 +147,7 @@ public sealed class CheckBoxViewModelTests : IDisposable
         Assert.Equal("MicroPython .mpy 6.2; v0.2.0 needs 6.3", page.MpyLine);
         Assert.Equal("1 file differs", page.AppLine);
         Assert.Equal(["main.py"], page.AppFiles);
+        Assert.True(page.HasAppFiles);
         Assert.Equal("No saved location matches", page.LocationMatch);
         Assert.Equal("Custom: 1 change from v0.2.0 (LED Count)", page.HardwareLine);
     }
@@ -166,6 +189,7 @@ public sealed class CheckBoxViewModelTests : IDisposable
         var page = await CheckAsync(await CheckModeAsync());
 
         Assert.Empty(page.LogLines);
+        Assert.False(page.HasBoxLog);
         Assert.False(page.SaveBoxLogCommand.CanExecute(null));
     }
 
