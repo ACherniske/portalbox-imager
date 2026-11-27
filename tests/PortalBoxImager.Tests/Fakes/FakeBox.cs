@@ -315,6 +315,10 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
                 return ("", "");
             }
 
+            if (code.Contains("print('@@LOC '", StringComparison.Ordinal))
+                return (ReadLocation(), "");
+            if (code.Contains("print('@@TEXT +')", StringComparison.Ordinal))
+                return (ReadText(Path(ReadPath().Match(code).Groups[1].Value)), "");
             if (code.Contains("api.mac()", StringComparison.Ordinal))
                 return ("@@" + Mac + "\r\n", "");
             if (code.Contains("ota.create_config(", StringComparison.Ordinal))
@@ -348,6 +352,51 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
                         && !f.Key.StartsWith("ota/", StringComparison.Ordinal) && !f.Key.StartsWith("sd/", StringComparison.Ordinal))
             .ToDictionary(f => f.Key, f => GitBlob.Sha(f.Value));
         return "@@" + JsonSerializer.Serialize(new { files, mpy = MpyRaw, version = Version }) + "\r\n";
+    }
+
+    // BoxScripts.ReadLocation: the named fields of the three config files, nulls for a missing or damaged file.
+    private string ReadLocation()
+    {
+        JsonElement Config(string path)
+        {
+            try
+            {
+                var e = JsonDocument.Parse(Files.GetValueOrDefault(path) ?? []).RootElement;
+                return e.ValueKind == JsonValueKind.Object ? e : default;
+            }
+            catch (JsonException)
+            {
+                return default;
+            }
+        }
+
+        static object? Field(JsonElement o, string name) =>
+            o.ValueKind == JsonValueKind.Object && o.TryGetProperty(name, out var v) ? v : null;
+
+        JsonElement api = Config("config/api_config.json"), wifi = Config("config/wifi_config.json"), ota = Config("config/ota_config.json");
+        var fields = new Dictionary<string, object?>
+        {
+            ["url"] = Field(api, "url"),
+            ["ssid"] = Field(wifi, "ssid"),
+            ["network_type"] = Field(wifi, "network_type"),
+            ["eap_method"] = Field(wifi, "eap_method"),
+            ["ota_enabled"] = Field(ota, "enabled"),
+            ["ota_user"] = Field(ota, "user"),
+            ["ota_repository"] = Field(ota, "repository"),
+            ["ca_cert"] = Has("ca-cert.pem"),
+        };
+        return "@@LOC " + JsonSerializer.Serialize(fields) + "\r\n";
+    }
+
+    // BoxScripts.ReadText: "-" for a missing file, else "+" and 1536-byte base64 pieces.
+    private string ReadText(string path)
+    {
+        if (!Files.TryGetValue(path, out var data))
+            return "@@TEXT -\r\n";
+        var s = new StringBuilder("@@TEXT +\r\n");
+        for (var at = 0; at < data.Length; at += 1536)
+            s.Append("@@TEXT ").Append(Convert.ToBase64String(data, at, Math.Min(1536, data.Length - at))).Append("\r\n");
+        return s.ToString();
     }
 
     private (string, string) WriteChunk(string code)
@@ -417,6 +466,9 @@ public sealed partial class FakeBox(ManualTime time) : ISerialLinkFactory
 
     [GeneratedRegex("""open\(("(?:[^"\\]|\\.)*"), "(wb|ab)"\)""")]
     private static partial Regex OpenPart();
+
+    [GeneratedRegex("""open\(("(?:[^"\\]|\\.)*"), 'rb'\)""")]
+    private static partial Regex ReadPath();
 
     [GeneratedRegex("""a2b_base64\("([^"]*)"\)""")]
     private static partial Regex Base64();
